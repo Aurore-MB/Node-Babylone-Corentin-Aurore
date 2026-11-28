@@ -3,6 +3,9 @@ import http from 'node:http'
 import { Router } from './router.ts';
 import { verifyConfig } from './validate-config.ts';
 
+const SHUTDOWN_TIMEOUT = 8000; // en millisecondes
+
+
 // La fonction le renvoie rien car elle agit direct sur la response
 const sendJSON = (res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void => {
     if (res.headersSent) { // SI la réponse est déjà partie, on sort
@@ -107,10 +110,33 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
 
         });
     };
+
+
     const stopServ = async () => {
 
-        await new Promise<void>((resolve) => {
-            server?.close(() => {
+        if (server === undefined) {
+            return;
+        }
+
+        const currentServer = server;
+
+        // on met le server à undefined, 
+        // comme ça si il y a deux appels simultanés à close, 
+        // le premier fonctionne et le deuxieme passe dans le if undefined
+        server = undefined;
+
+        const forceCloseTimer = setTimeout(() => {
+            console.warn("timeout : force close");
+            currentServer.closeAllConnections();
+        }, SHUTDOWN_TIMEOUT);
+
+        await new Promise<void>((resolve, reject) => {
+            currentServer.close((err) => {
+                clearTimeout(forceCloseTimer)
+                if (err) {
+                    reject(err);
+                    return;
+                }
                 resolve();
                 console.log("Server gracefully shutdown");
             });
