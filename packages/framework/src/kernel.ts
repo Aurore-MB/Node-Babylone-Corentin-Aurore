@@ -1,6 +1,7 @@
 import type { AppConfig, ApiErrorResponse, Context } from './types.ts';
 import http from 'node:http'
 import { Router } from './router.ts';
+import { verifyConfig } from './validate-config.ts';
 
 // La fonction le renvoie rien car elle agit direct sur la response
 const sendJSON = (res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void => {
@@ -26,6 +27,11 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
     let server: http.Server | undefined; // variable qui va stocker le serveur (accessible par le startServ mais aussi le stopServ)
 
     const startServ = async () => {
+        const configErrors = verifyConfig(config); // on récupère la liste des problèmes de configuration repérés par verifyConfig
+        if (!(configErrors.length === 0)) { // si le tableau renvoyé par verifyConfig n'est pas vide ça veut dire qu'il y a des erreurs de config
+            throw new Error(`Invalid configuration:\n- ${configErrors.join("\n- ")}`); // on donne la liste de toutes le erreurs recensées dans le tableau d'erreurs
+        }
+
         server = http.createServer(async (req, res) => {
 
             try {
