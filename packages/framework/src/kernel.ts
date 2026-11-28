@@ -107,8 +107,11 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
                 resolve();
                 console.log(`listening on http://${config.host}:${config.port}`);
             });
-
         });
+
+        // process.once et pas .on car on veut que ça se déclance qu'une fois puisque c'est pour stopper ler serveur.
+        process.once("SIGTERM", onSignal);
+        process.once("SIGINT", onSignal);
     };
 
 
@@ -117,6 +120,9 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
         if (server === undefined) {
             return;
         }
+
+        process.off("SIGTERM", onSignal);
+        process.off("SIGINT", onSignal);
 
         const currentServer = server;
 
@@ -141,9 +147,19 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
                 console.log("Server gracefully shutdown");
             });
         })
-
-
     };
+
+    const onSignal = async (signal: NodeJS.Signals): Promise<void> => {
+        console.log(`${signal} : server closing`)
+        try {
+            await stopServ();
+            process.exitCode = 0;
+        }
+        catch (error: unknown) {
+            console.error(error);
+            process.exitCode = 1; // pour que docker sache que l'arret c'est mal passé. 
+        }
+    }
 
     return {
         start: startServ,
