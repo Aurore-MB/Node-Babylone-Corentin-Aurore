@@ -1,3 +1,5 @@
+import type { AppConfig } from "@node-project/framework";
+
 const readString = (name: string, defaultValue: string = ""): string => {
     return process.env[name] ?? defaultValue;
 }
@@ -42,3 +44,26 @@ const readList = (name: string, defaultValue: string[] = []): string[] => {
         .filter((item) => item !== ""); // garde seulement les éléments non vides
 }
 
+export const config: AppConfig = {
+    host: readString("HOST", "127.0.0.1"),
+    port: readNumber("PORT", 8000),
+    databaseUrl: readString("DATABASE_URL"), // pas de default car secret
+    jwtSecret: readString("JWT_SECRET"), // pas de default car secret
+    jwtExpiresIn: readString("JWT_EXPIRES_IN", "2h"),
+    passwordHashCost: readNumber("PASSWORD_HASH_COST", 10),
+    corsEnabled: readBoolean("CORS_ENABLED", false),
+    corsOrigins: readList("CORS_ORIGINS"), // liste vide par défaut
+    uploadDir: readString("UPLOAD_DIR", "./uploads"),
+    maxUploadSize: readNumber("MAX_UPLOAD_SIZE", 5 * 1024 * 1024), // 5 Mo en octets
+    allowedMimeTypes: readList("ALLOWED_MIME_TYPES", ["image/jpeg", "image/png", "image/webp"]),
+    // ne dépendent pas de l'environnement : écrits directement ici
+    securityHeaders: {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Strict-Transport-Security": "max-age=31536000",
+    },
+    rateLimitMax: readNumber("RATE_LIMIT_MAX", 100),
+    rateLimitWindowMs: readNumber("RATE_LIMIT_WINDOW_MS", 60000),
+    defaultApiVersion: readString("DEFAULT_API_VERSION", "v1"),
+}
