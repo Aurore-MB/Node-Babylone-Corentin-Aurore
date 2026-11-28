@@ -1,4 +1,4 @@
-import type { AppConfig, ApiErrorResponse } from './types.ts';
+import type { AppConfig, ApiErrorResponse, Context } from './types.ts';
 import http from 'node:http'
 import { Router } from './router.ts';
 
@@ -32,8 +32,12 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
             const url = req.url ?? "/"; // si req.url est n'existe pas alors on lui donne "/" par défaut
             const parsedURL = new URL(url, "http://localhost");
 
+            const ip = req.socket.remoteAddress ?? "unknownIpAddress"; // Le Context veut un champ ip.
+            // req.socket.remoteAdress vaut string OU undefined. Si c'est undefined on lui passe alors une string par défaut ("unknownIpAddress") 
+
             const endpoint = Router.search(method, parsedURL.pathname);
-            
+
+            // -----------------------------------------------------------------------
             // SI LA ROUTE RECHERCHEE N'EXISTE PAS
             // ON RENVOIE UNE ERREUR 404 ROUTE NOT FOUND
             if (endpoint === undefined) {
@@ -45,7 +49,25 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
                 sendJSON(res, errorResponse.error.status, errorResponse) // on envoie le status puis l'error en entière. 
                 return;
             }
+            // -----------------------------------------------------------------------
 
+            const context: Context = {
+                method: method,
+                url: parsedURL,
+                path: parsedURL.pathname,
+                headers: req.headers,
+                // -----
+                params: {},
+                query: parsedURL.searchParams,
+                body: undefined,
+                apiVersion: config.defaultApiVersion,
+                config: config,
+                db: {},
+                ip: ip,
+                rawReq: req,
+                rawRes: res
+            };
+            
             res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
             res.end('Hello from Babylone, Corentin and Aurora!');
         });
