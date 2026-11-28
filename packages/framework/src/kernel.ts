@@ -26,7 +26,7 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
     let server: http.Server | undefined; // variable qui va stocker le serveur (accessible par le startServ mais aussi le stopServ)
 
     const startServ = async () => {
-        server = http.createServer((req, res) => {
+        server = http.createServer(async (req, res) => {
 
             const method = req.method ?? "GET"; // si req.method n'existe pas alors on lui donne "GET" par défaut
             const url = req.url ?? "/"; // si req.url est n'existe pas alors on lui donne "/" par défaut
@@ -35,12 +35,12 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
             const ip = req.socket.remoteAddress ?? "unknownIpAddress"; // Le Context veut un champ ip.
             // req.socket.remoteAdress vaut string OU undefined. Si c'est undefined on lui passe alors une string par défaut ("unknownIpAddress") 
 
-            const endpoint = Router.search(method, parsedURL.pathname);
+            const endpointController = Router.search(method, parsedURL.pathname);
 
             // -----------------------------------------------------------------------
-            // SI LA ROUTE RECHERCHEE N'EXISTE PAS
+            // SI LA ROUTE RECHERCHEE N'EXISTE PAS (aucune methode n'a été renvoyée par Router.search)
             // ON RENVOIE UNE ERREUR 404 ROUTE NOT FOUND
-            if (endpoint === undefined) {
+            if (endpointController === undefined) {
                 const errorResponse: ApiErrorResponse = {"error": {
                     status: 404,
                     message: "Route not found",
@@ -67,9 +67,12 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
                 rawReq: req,
                 rawRes: res
             };
+
+            // on range le résultat de l'appel au Controller dans controllerResult
+            const controllerResult = await endpointController(context); 
             
-            res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-            res.end('Hello from Babylone, Corentin and Aurora!');
+            // on envoie la reponse grace à sendJSON
+            sendJSON(res, controllerResult.status, controllerResult.body, controllerResult.headers);
         });
 
         await new Promise<void>((resolve, reject) => {
