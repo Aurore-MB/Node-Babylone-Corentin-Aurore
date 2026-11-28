@@ -17,7 +17,7 @@ const isNumberBetween = (number: number, minThreshold: number, maxThreshold: num
     return true;
 }
 
-const verifyConfig = (config: AppConfig): string[] => {
+export const verifyConfig = (config: AppConfig): string[] => {
     const configProblems: string[] = []; // on initialise un tableau qui stockera tous les problèmes de configuration détéctés
 
     // HOST NE DOIT PAS ETRE VIDE
@@ -36,13 +36,13 @@ const verifyConfig = (config: AppConfig): string[] => {
     }
 
     // JWTSECRET NE DOIT PAS ETRE VIDE
-    if (isStringEmpty(config.host)) {
+    if (isStringEmpty(config.jwtSecret)) {
         configProblems.push("'jwtSecret' cannot be empty");
     }
 
     // JWTEXPIRESIN DOIT ETRE UNE STRING NON VIDE OU UN ENTIER POSITIF 
     if (typeof config.jwtExpiresIn === "number") {
-        if (!Number.isInteger(config.jwtExpiresIn) || config.jwtExpiresIn < 0) {
+        if (!Number.isInteger(config.jwtExpiresIn) || config.jwtExpiresIn <= 0) {
             configProblems.push("'jwtExpiresIn' must be a positive integer or a non-empty string");
         }
     }
@@ -54,7 +54,7 @@ const verifyConfig = (config: AppConfig): string[] => {
 
     // PASSWORDHASHCOST DOIT ETRE UN NOMBRE ENTIER COMPRIS ENTRE 4 et 31
     if (!Number.isInteger(config.passwordHashCost) || !isNumberBetween(config.passwordHashCost, 4, 31)) {
-        configProblems.push("'passwordHashCost' must be an integer between 0 and 65535")
+        configProblems.push("'passwordHashCost' must be an integer between 4 and 31")
     }
 
     // CORSORIGINS NE PEUT PAS ETRE VIDE SI CORSENABLED EST TRUE
@@ -73,7 +73,7 @@ const verifyConfig = (config: AppConfig): string[] => {
     }
 
     // MAXUPLOADSIZE DOIT ETRE UN ENTIER POSITIF
-    if (!Number.isInteger(config.maxUploadSize) || config.maxUploadSize < 0) {
+    if (!Number.isInteger(config.maxUploadSize) || config.maxUploadSize <= 0) {
         configProblems.push("'maxUploadSize' must be a positive integer");
     }
 
@@ -101,12 +101,12 @@ const verifyConfig = (config: AppConfig): string[] => {
     }
 
     // RATELIMITMAX DOIT ETRE UN ENTIER POSITIF
-    if (!Number.isInteger(config.rateLimitMax) || config.rateLimitMax < 0) {
+    if (!Number.isInteger(config.rateLimitMax) || config.rateLimitMax <= 0) {
         configProblems.push("'rateLimitMax' must be a positive integer");
     }
 
     // RATELIMITWINDOWSMS DOIT ETRE UN ENTIER POSITIF
-    if (!Number.isInteger(config.rateLimitWindowMs) || config.rateLimitWindowMs < 0) {
+    if (!Number.isInteger(config.rateLimitWindowMs) || config.rateLimitWindowMs <= 0) {
         configProblems.push("'rateLimitWindowMs' must be a positive integer");
     }
 
