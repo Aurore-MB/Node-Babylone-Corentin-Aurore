@@ -1,19 +1,17 @@
-import { createServer } from 'node:http';
+import { config } from "./config.ts";
+import { createKernel } from "@node-project/framework";
 
-const port = Number(process.env.PORT ?? 8000);
-const host = process.env.HOST ?? '127.0.0.1';
+import "./routes.ts"; // un import juste pour éxécuter routes.ts une fois
 
-const server = createServer((req, res) => {
-  if (req.method === 'GET' && req.url === '/') {
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Hello from Babylone, Corentin and Aurora!');
-    return;
+
+export const kernel = createKernel(config);
+
+try {
+  await kernel.start();
+} catch (error: unknown) {
+  if (error instanceof Error) {
+    console.error(error.message);
   }
-
-  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('Not Found');
-});
-
-server.listen(port, host, () => {
-  console.log(`listening on http://${host}:${port}`);
-});
+  console.error(String(error));
+  process.exitCode = 1;
+}
