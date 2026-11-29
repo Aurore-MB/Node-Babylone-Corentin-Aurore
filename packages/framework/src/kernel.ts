@@ -35,6 +35,8 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
             throw new Error(`Invalid configuration:\n- ${configErrors.join("\n- ")}`); // on donne la liste de toutes le erreurs recensées dans le tableau d'erreurs
         }
 
+        // TODO : Ouvrir la BDD ici (2.1 du sujet le demande)
+
         server = http.createServer(async (req, res) => {
 
             try {
@@ -136,6 +138,16 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
             currentServer.closeAllConnections();
         }, SHUTDOWN_TIMEOUT);
 
+        /*try {
+
+        }
+        catch {
+
+        }
+        finally {
+            // TODO : Fermer la BDD ici (2.12 du sujet le demande)
+        }*/
+
         await new Promise<void>((resolve, reject) => {
             currentServer.close((err) => {
                 clearTimeout(forceCloseTimer)
@@ -144,7 +156,7 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
                     return;
                 }
                 resolve();
-                console.log("Server gracefully shutdown");
+                console.log("Server shutdown");
             });
         })
     };
