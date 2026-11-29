@@ -10,7 +10,7 @@ try {
   await kernel.start();
 } catch (error: unknown) {
   if (error instanceof Error) {
-    error.message
+    console.error(error.message);
   }
   console.error(String(error));
   process.exitCode = 1;

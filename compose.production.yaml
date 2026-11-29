@@ -34,7 +34,7 @@ services:
     restart: unless-stopped
     env_file: .env.production
     healthcheck:
-      test: ["CMD", "sh", "-c", "curl -f http://localhost:8000/ || exit 1"]
+      test: ["CMD", "sh", "-c", "curl -f http://localhost:8000/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
