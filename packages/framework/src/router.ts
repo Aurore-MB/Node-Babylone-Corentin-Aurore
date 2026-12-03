@@ -53,14 +53,20 @@ const clearRoutes = (): void => {
     routes.clear();
 }
 
-// les 4 méthodes que l'app peut appeler :
+// les 7 méthodes que l'app peut appeler :
 // .clear --> Vide la Map de Routes
 // .resolve --> Récupère un controller à partir d'une association de méthode/route
 // .get --> ajoute une Route de method GET
 // .post --> ajoute une Route de method POST
+// .put --> ajoute une Route de method PUT
+// .patch --> ajoute une Route de method PATCH
+// .delete --> ajoute une Route de method DELETE
 export const Router = {
     clear: clearRoutes,
     resolve: resolveRoute,
     get: (path: string, controller: Controller): void => addRoute('GET', path, controller),
-    post: (path: string, controller: Controller): void => addRoute('POST', path, controller)
+    post: (path: string, controller: Controller): void => addRoute('POST', path, controller),
+    put: (path: string, controller: Controller): void => addRoute('PUT', path, controller),
+    patch: (path: string, controller: Controller): void => addRoute('PATCH', path, controller),
+    delete: (path: string, controller: Controller): void => addRoute('DELETE', path, controller)
 };
