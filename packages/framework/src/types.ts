@@ -96,3 +96,8 @@ export interface ApiErrorResponse {
         readonly details?: ApiErrorDetail[]; 
     }; 
 }
+
+export type RouteMatch = 
+    | {kind: "found"; controller: Controller}
+    | {kind: "method-not-allowed"; allowed: string[]}
+    | {kind: "not-found"};
