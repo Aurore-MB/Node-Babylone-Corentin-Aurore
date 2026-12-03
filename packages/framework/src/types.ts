@@ -103,3 +103,9 @@ export type RouteMatch =
     | {kind: "found"; controller: Controller}
     | {kind: "method-not-allowed"; allowed: string[]}
     | {kind: "not-found"};
+
+
+export type Segment = 
+    | {kind: "literal"; value: string}
+    | {kind: "param"; name: string; suffix: string}
+    | {kind: "wildcard"; name: string};

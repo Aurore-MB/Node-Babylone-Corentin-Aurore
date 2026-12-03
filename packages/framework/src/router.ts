@@ -10,11 +10,11 @@ const routes = new Map<string, Map<string, Controller>>(); // map qui va conteni
 const addRoute = (method: HttpMethod, path: string, controller: Controller): void => {
 
     if(!path.startsWith("/")) { // si le chemin ne commence pas par /
-        throw new Error('Route must start with "/"');
+        throw new Error(`Route ${path} must start with "/"`);
     }
 
     if(path.includes("{") || path.includes("}")) { // si la route contient { ou }
-        throw new Error('Dynamic path not supported yet');
+        throw new Error(`${path} : Dynamic path not supported yet`);
     }
 
     let methods = routes.get(path); // on recupere la Map des méthodes de ce chemin (undefined si il n'y en a pas)
