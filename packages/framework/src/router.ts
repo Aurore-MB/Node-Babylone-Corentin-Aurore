@@ -1,4 +1,4 @@
-import type { Controller, RouteMatch } from './types.ts';
+import type { Controller, HttpMethod, RouteMatch } from './types.ts';
 
 // Double map pour gérer le cas d'erreur 405 si mauvaise methode
 // La première clé string c'est le chemin. Puis la valeur c'est une map dont la clé string est la méthode.
@@ -7,7 +7,7 @@ const routes = new Map<string, Map<string, Controller>>(); // map qui va conteni
 
 
 // ajoute une route dans la map 'routes'.
-const addRoute = (method: string, path: string, controller: Controller): void => {
+const addRoute = (method: HttpMethod, path: string, controller: Controller): void => {
 
     if(!path.startsWith("/")) { // si le chemin ne commence pas par /
         throw new Error('Route must start with "/"');

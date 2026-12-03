@@ -97,6 +97,8 @@ export interface ApiErrorResponse {
     }; 
 }
 
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
 export type RouteMatch = 
     | {kind: "found"; controller: Controller}
     | {kind: "method-not-allowed"; allowed: string[]}
