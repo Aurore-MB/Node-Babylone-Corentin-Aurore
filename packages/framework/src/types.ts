@@ -105,7 +105,17 @@ export type RouteMatch =
     | {kind: "not-found"};
 
 
-export type Segment = 
-    | {kind: "literal"; value: string}
-    | {kind: "param"; name: string; suffix: string}
-    | {kind: "wildcard"; name: string};
+export type Segment =  // un segment peut etre de l'un de ces trois types
+    | {kind: "literal"; value: string} // le plus simple, pas de parametres etc. Par exemple users dans /users/{id} c'est litteral
+    | {kind: "param"; name: string; suffix: string} // ici c'est le parametre justement, donc {id} dans users/id. Il peut avoir un suffixe genre .json dans {fileName}.json
+    | {kind: "wildcard"; name: string}; // c'est la fin de chemin entière. La syntaxe c'est : {path*}. (une * juste avant de fermer les accolades)
+
+/* 
+    wildcard ou fin de chemin entière exemple :
+
+    Si on décalre la route GET /uploads/{path*}
+    ALORS quand un user va faire la requete : GET /uploads/2026/05/UseCaseDiagram.pdf
+    le parametre path va contenir tout le reste de l'URL : 2026/05/UseCaseDiagram.pdf
+    
+    Alors qu'avec un param normal ({path} sans le *), le paramètre path aurait contenu seulement 2026
+*/
