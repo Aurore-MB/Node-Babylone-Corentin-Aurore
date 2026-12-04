@@ -100,7 +100,7 @@ export interface ApiErrorResponse {
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export type RouteMatch = 
-    | {kind: "found"; controller: Controller; params: Record<string, string>}
+    | {kind: "found"; controller: Controller; params: Record<string, string>; version: string | undefined}
     | {kind: "method-not-allowed"; allowed: string[]}
     | {kind: "not-found"};
 
@@ -135,4 +135,20 @@ export interface RouteNode {
 export interface Hit {
     handlers: Map<string, Entry>; // les routes de ce chemin par methods
     captured: string[]; // les valeurs capturées dans 'lordre
+}
+
+export interface RouteOptions {
+    readonly version?: string | false
+}
+
+
+// un registre contient les route D'UNE SEULE VERSION
+export interface Registry {
+// Double map pour gérer le cas d'erreur 405 si mauvaise methode
+// La première clé string c'est le chemin. Puis la valeur c'est une map dont la clé string est la méthode.
+// Donc pour chasue chemin on a toutes ses méthodes
+    staticRoutesMap: Map<string, Map<string, Controller>>;
+
+// arbre des routes dynamiques
+    dynamicRoutesRoot: RouteNode;
 }
