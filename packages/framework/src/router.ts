@@ -91,8 +91,8 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
 
 
 
-
-const resolveRoute = (registry: Registry, method: string, path: string): RouteMatch => { // cette fonction renvoie un RouteMatch
+// Fonction qui cherche la route dans la map de routes statiques PUIS dans l'arbre des routes dynamiques. DANS LE REGISTRY QU'ON LUI DONNE
+const lookup = (registry: Registry, method: string, path: string): RouteMatch => { // cette fonction renvoie un RouteMatch
 
     // D'ABORD LES ROUTES STATIQUES CAR ELLES DOIVENT TOUJOURS L'EMPORTER SUR LES ROUTES DYNAMIQUES
     // ON NE MET PAS DE ROUTE NOT FOUND ICI CAR SI ON NE TROUVE PAS LA ROUTE STATIQUE ON VA VOPIR SI C'EST UNE ROUTE DYNAMIQUE
@@ -103,7 +103,7 @@ const resolveRoute = (registry: Registry, method: string, path: string): RouteMa
         if (controller === undefined) { // si il n'y a pas de controller associé (donc la route existe bien mais juste pas avec cette method)
             return { kind: "method-not-allowed", allowed: [...methods.keys()].sort() };
         }
-        return { kind: "found", controller: controller, params: {} }; // ici les params sont vides pour une route statique
+        return { kind: "found", controller: controller, params: {}, version: undefined }; // ici les params sont vides pour une route statique
     }
 
     // MAINTENANT LES ROUTES DYNAMIQUES SI IL N'Y A PAS EU DE ROUTE STATIQUE
@@ -112,7 +112,7 @@ const resolveRoute = (registry: Registry, method: string, path: string): RouteMa
         return { kind: "not-found" };
     }
 
-    const hit = findRoute(dynamicRoot, segments); // cherche dans l'abre des routes dynamiques
+    const hit = findRoute(registry.dynamicRoutesRoot, segments); // cherche dans l'abre des routes dynamiques
     if (hit === undefined) { // si la route n'est pas dans l'arbre dynamique
         return { kind: "not-found" };
     }
@@ -131,7 +131,7 @@ const resolveRoute = (registry: Registry, method: string, path: string): RouteMa
     // (les deux sont prévus pour renvoyer leurs infos dans l'ordre) 
 
     const params = Object.fromEntries(entry.paramNames.map((name, index): [string, string] => [name, hit.captured[index]]));
-    return { kind: "found", controller: entry.controller, params: params }
+    return { kind: "found", controller: entry.controller, params: params, version: undefined }
 }
 
 
