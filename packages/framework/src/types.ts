@@ -119,3 +119,8 @@ export type Segment =  // un segment peut etre de l'un de ces trois types
     
     Alors qu'avec un param normal ({path} sans le *), le paramètre path aurait contenu seulement 2026
 */
+
+export interface Entry {
+    controller: Controller;
+    paramNames: string[]; // on garde les paramètres de la route dans un tableau, dans l'ordre
+}
