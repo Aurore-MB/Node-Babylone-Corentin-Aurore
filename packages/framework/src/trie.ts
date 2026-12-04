@@ -1,4 +1,4 @@
-import type { Entry, Segment, RouteNode } from "./types.ts";
+import type { Entry, Segment, RouteNode, Hit } from "./types.ts";
 
 export const createNode = (): RouteNode => {
     return {
@@ -39,7 +39,7 @@ export const insertRoute = (root: RouteNode, segments: Segment[], method: string
             target = node.handlers;
         }
 
-        else if(segment.kind = "wildcard") {
+        else if(segment.kind === "wildcard") {
             if (node.wildcard === undefined) {
                 node.wildcard = new Map();
             }
@@ -54,3 +54,47 @@ export const insertRoute = (root: RouteNode, segments: Segment[], method: string
     target.set(method, entry);
     return true;
 }
+
+
+export const findRoute = (root: RouteNode, segments: string[]) : Hit | undefined => {
+    const walk = (node: RouteNode, index: number, captured: string[]): Hit | undefined => {
+        if (index === segments.length) { // tous les segments ont été traités, donc le node courant est la fin du path
+            if (node.handlers.size > 0) { // est ce que ce node a des routes ?
+                return  {handlers: node.handlers, captured};
+            }
+            return undefined;
+        }
+
+        const segment = segments[index];
+        
+        const literalNode = node.literals.get(segment);
+        if (literalNode !== undefined) {
+            const hit = walk(literalNode, index + 1, captured);
+            if (hit !== undefined) {
+                return hit;
+            }
+        }
+
+        const paramEntries = [...node.params].sort((a, b) => b[0].length - a[0].length);
+        for (const [suffix, child] of paramEntries) {
+            if (segment.length > suffix.length && segment.endsWith(suffix)) {
+                const value = segment.slice(0, segment.length - suffix.length);
+                const hit = walk(child, index+1, [...captured, value]);
+
+                if (hit !== undefined) {
+                    return hit;
+                }
+            }
+        }
+
+        if (node.wildcard !== undefined) {
+            const value = segments.slice(index).join("/");
+            if (value !== "") {
+                return {handlers: node.wildcard, captured: [...captured, value]};
+            }
+        }
+        return undefined;
+    };
+
+    return walk(root, 0, []);
+};
