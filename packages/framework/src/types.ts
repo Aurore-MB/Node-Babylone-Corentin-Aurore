@@ -100,7 +100,7 @@ export interface ApiErrorResponse {
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export type RouteMatch = 
-    | {kind: "found"; controller: Controller; params: Record<string, string>}
+    | {kind: "found"; controller: Controller; params: Record<string, string>; version: string | undefined}
     | {kind: "method-not-allowed"; allowed: string[]}
     | {kind: "not-found"};
 
@@ -135,4 +135,8 @@ export interface RouteNode {
 export interface Hit {
     handlers: Map<string, Entry>; // les routes de ce chemin par methods
     captured: string[]; // les valeurs capturées dans 'lordre
+}
+
+export interface RouteOptions {
+    readonly version?: string | false
 }

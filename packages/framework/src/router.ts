@@ -1,6 +1,6 @@
 import { compilePattern, splitRequestPath } from './pattern.ts';
 import { createNode, findRoute, insertRoute } from './trie.ts';
-import type { Controller, HttpMethod, RouteMatch } from './types.ts';
+import type { Controller, HttpMethod, RouteOptions, RouteNode, RouteMatch } from './types.ts';
 
 // Double map pour gérer le cas d'erreur 405 si mauvaise methode
 // La première clé string c'est le chemin. Puis la valeur c'est une map dont la clé string est la méthode.
