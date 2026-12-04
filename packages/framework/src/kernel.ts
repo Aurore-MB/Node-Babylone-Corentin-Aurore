@@ -48,7 +48,7 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
                 // req.socket.remoteAdress vaut string OU undefined. Si c'est undefined on lui passe alors une string par défaut ("unknownIpAddress") 
 
 
-                const match = Router.resolve(method, parsedURL.pathname);
+                const match = Router.resolve(method, parsedURL.pathname, config.defaultApiVersion);
 
                 // -----------------------------------------------------------------------
                 // SI LA ROUTE RECHERCHEE N'EXISTE PAS (Router.resolve a renvoyé "not-found")
@@ -92,7 +92,7 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
                     params: match.params,
                     query: parsedURL.searchParams,
                     body: undefined,
-                    apiVersion: config.defaultApiVersion,
+                    apiVersion: match.version ?? config.defaultApiVersion,
                     config: config,
                     db: {},
                     ip: ip,

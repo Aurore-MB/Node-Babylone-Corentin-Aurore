@@ -1,7 +1,6 @@
 import { compilePattern, splitRequestPath } from './pattern.ts';
 import { createNode, findRoute, insertRoute } from './trie.ts';
 import type { Controller, Registry, HttpMethod, RouteOptions, RouteNode, RouteMatch } from './types.ts';
-import { Registry } from './types';
 
 
 const UNVERSIONED = "@unversioned"; // on veut pouvoir avoir des routes non versionnées, comme /health par exemple
@@ -39,7 +38,7 @@ const describe = (key: string): string => {
 
 
 // ajoute une route dans la map 'routes'.
-const addRoute = (method: HttpMethod, path: string, controller: Controller, options: RouteOptions): void => {
+const addRoute = (method: HttpMethod, path: string, controller: Controller, options: RouteOptions = {}): void => {
 
     if (!path.startsWith("/")) { // si le chemin ne commence pas par /
         throw new Error(`Route ${path} must start with "/"`);
@@ -138,7 +137,7 @@ const lookup = (registry: Registry, method: string, path: string): RouteMatch =>
 
 
 const withVersion = (match: RouteMatch, version: string): RouteMatch => {
-    match.kind === 'found' ? {...match, version } : match;
+    return match.kind === 'found' ? {...match, version } : match;
 }
 
 
