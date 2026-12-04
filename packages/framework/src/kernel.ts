@@ -89,7 +89,7 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
                     path: parsedURL.pathname,
                     headers: req.headers,
                     // -----
-                    params: {},
+                    params: match.params,
                     query: parsedURL.searchParams,
                     body: undefined,
                     apiVersion: config.defaultApiVersion,
