@@ -124,3 +124,10 @@ export interface Entry {
     controller: Controller;
     paramNames: string[]; // on garde les paramètres de la route dans un tableau, dans l'ordre
 }
+
+export interface Node {
+    literals: Map<string, Node>;
+    params: Map<string, Node>;
+    wildcard: Map<string, Entry> | undefined;
+    handlers: Map<string, Entry>;
+}
