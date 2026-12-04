@@ -100,7 +100,7 @@ export interface ApiErrorResponse {
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export type RouteMatch = 
-    | {kind: "found"; controller: Controller}
+    | {kind: "found"; controller: Controller; params: Record<string, string>}
     | {kind: "method-not-allowed"; allowed: string[]}
     | {kind: "not-found"};
 
