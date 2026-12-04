@@ -1,4 +1,4 @@
-import type { AppConfig, ApiErrorResponse, Context } from './types.ts';
+import type { AppConfig, ApiErrorResponse, Context, RouteMatch } from './types.ts';
 import http from 'node:http'
 import { Router } from './router.ts';
 import { verifyConfig } from './validate-config.ts';
@@ -47,12 +47,13 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
                 const ip = req.socket.remoteAddress ?? "unknownIpAddress"; // Le Context veut un champ ip.
                 // req.socket.remoteAdress vaut string OU undefined. Si c'est undefined on lui passe alors une string par défaut ("unknownIpAddress") 
 
-                const endpointController = Router.search(method, parsedURL.pathname);
+
+                const match = Router.resolve(method, parsedURL.pathname);
 
                 // -----------------------------------------------------------------------
-                // SI LA ROUTE RECHERCHEE N'EXISTE PAS (aucune methode n'a été renvoyée par Router.search)
+                // SI LA ROUTE RECHERCHEE N'EXISTE PAS (Router.resolve a renvoyé "not-found")
                 // ON RENVOIE UNE ERREUR 404 ROUTE NOT FOUND
-                if (endpointController === undefined) {
+                if (match.kind === "not-found") {
                     const errorResponse: ApiErrorResponse = {
                         "error": {
                             status: 404,
@@ -63,6 +64,23 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
                     sendJSON(res, errorResponse.error.status, errorResponse); // on envoie le status puis l'error en entière. 
                     return;
                 }
+
+                // SI LA ROUTE RECHERCHEE EXISTE MAIS PAS AVEC CETTE METHOD
+                // ON RENVOIE UNE ERREUR 405 METHOD NOT ALLOWED
+                //
+                if (match.kind === "method-not-allowed") {
+                    const errorResponse: ApiErrorResponse = {
+                        "error": {
+                            status: 405,
+                            message: "Method not allowed",
+                            code: "METHOD_NOT_ALLOWED"
+                        }
+                    };
+                    sendJSON(res, errorResponse.error.status, errorResponse, {allow: match.allowed.join(", ")}); // on envoie le status puis l'error en entière. 
+                    return;
+                }
+
+                const endpointController = match.controller; // ici la route avec la method est trouvée donc on récupère son controller.
                 // -----------------------------------------------------------------------
 
                 const context: Context = {
@@ -71,7 +89,7 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
                     path: parsedURL.pathname,
                     headers: req.headers,
                     // -----
-                    params: {},
+                    params: match.params,
                     query: parsedURL.searchParams,
                     body: undefined,
                     apiVersion: config.defaultApiVersion,
