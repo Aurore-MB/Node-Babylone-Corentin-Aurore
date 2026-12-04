@@ -131,3 +131,8 @@ export interface RouteNode {
     wildcard: Map<string, Entry> | undefined;
     handlers: Map<string, Entry>;
 }
+
+export interface Hit {
+    handlers: Map<string, Entry>; // les routes de ce chemin par methods
+    captured: string[]; // les valeurs capturées dans 'lordre
+}
