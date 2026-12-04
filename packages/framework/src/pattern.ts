@@ -62,3 +62,21 @@ export const compilePattern = (path: string): Segment[] => {
     }
     return segements;
 }
+
+// FONCTION QUI PERMET DE DÉCODER LA REQUETE
+// PAR EXEMPLE DE TRANSFORMER LES %20 EN ESPACE, etc....
+export const splitRequestPath = (path: string): string[] | undefined => {
+    if (path === "/") {
+        return [];
+    }
+
+    const rawSegments = path.slice(1).split("/");
+
+// LA FONCTION DECODEURICOMPONENT RENVOIE UNE ERREUR QUAND LE TEXTE QU'ON LUI DONNE CONTIENT UN % MAL FORMÉ
+// DONC DES QUE QU'IL Y A UNE ERREUR ON PASSE DANS LE CATCH POUR RENVOYER UNEDEFINED AU LIEU QUE CA CRASH 
+    try {
+        return rawSegments.map((segment) => decodeURIComponent(segment));
+    } catch {
+        return undefined; // si il y a une erreur dans le décodafe alors on renvoie undefined pour que ça devienne un ROUTE NOT FOUND 404
+    }
+}
