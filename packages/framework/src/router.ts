@@ -189,18 +189,20 @@ const resolveRoute = (method: string, path: string, defaultVersion: string): Rou
 
 
 
-
-// fonction pour vider la map de routes. C'est pour les tests car chaque test doit etre indépendant.
+// fonction pour vider les registries qui stockent les routes. C'est pour les tests car chaque test doit etre indépendant.
 const clearRoutes = (): void => {
-    routes.clear();
-    dynamicRoot = createNode();
-}
+    registries.clear();
+};
 
+
+const declare = (method: HttpMethod) => 
+    (path: string, controller: Controller, options?: RouteOptions): void => 
+        addRoute(method, path, controller, options)
 
 
 // les 7 méthodes que l'app peut appeler :
-// .clear --> Vide la Map de Routes
-// .resolve --> Récupère un controller à partir d'une association de méthode/route
+// .clear --> Vide les registres qui contiennent les routes
+// .resolve --> Trouve la route d'une requete et renvoie un RouteMatch avec son Controller et ses params ou bien 404 ou 405.
 // .get --> ajoute une Route de method GET
 // .post --> ajoute une Route de method POST
 // .put --> ajoute une Route de method PUT
@@ -209,9 +211,9 @@ const clearRoutes = (): void => {
 export const Router = {
     clear: clearRoutes,
     resolve: resolveRoute,
-    get: (path: string, controller: Controller): void => addRoute('GET', path, controller),
-    post: (path: string, controller: Controller): void => addRoute('POST', path, controller),
-    put: (path: string, controller: Controller): void => addRoute('PUT', path, controller),
-    patch: (path: string, controller: Controller): void => addRoute('PATCH', path, controller),
-    delete: (path: string, controller: Controller): void => addRoute('DELETE', path, controller)
+    get: declare("GET"),
+    post: declare("POST"),
+    put: declare("PUT"),
+    patch: declare("PATCH"),
+    delete: declare("DELETE"),
 };
