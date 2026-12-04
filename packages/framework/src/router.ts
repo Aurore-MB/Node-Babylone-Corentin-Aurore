@@ -1,6 +1,7 @@
 import { compilePattern, splitRequestPath } from './pattern.ts';
 import { createNode, findRoute, insertRoute } from './trie.ts';
 import type { Controller, Registry, HttpMethod, RouteOptions, RouteNode, RouteMatch } from './types.ts';
+import { Registry } from './types';
 
 
 const UNVERSIONED = "@unversioned"; // on veut pouvoir avoir des routes non versionnées, comme /health par exemple
@@ -133,6 +134,58 @@ const lookup = (registry: Registry, method: string, path: string): RouteMatch =>
     const params = Object.fromEntries(entry.paramNames.map((name, index): [string, string] => [name, hit.captured[index]]));
     return { kind: "found", controller: entry.controller, params: params, version: undefined }
 }
+
+
+
+const withVersion = (match: RouteMatch, version: string): RouteMatch => {
+    match.kind === 'found' ? {...match, version } : match;
+}
+
+
+
+
+const resolveRoute = (method: string, path: string, defaultVersion: string): RouteMatch => {
+    // ON COMMENCE PAR CHERCHER DANS LES ROUTES SANS VERISONS
+    const unversioned = registries.get(UNVERSIONED);
+    if (unversioned !== undefined) { // si il existe un Registry pour unversioned
+        const match = lookup(unversioned, method, path); // alors on cherche la route dedans
+        if (match.kind !== "not-found") { // si on trouve la route
+            return match;
+        }
+    }
+
+    // exec renvoie un tableau :
+    // parts[0] vaut la chaine entière sans le découpage
+    // parts[1] vaut le 1er groupe entre parenthèses de la REGEX, donc ici la version (v1 par exemple)
+    // parts[2] vaut le 2eme groupe entre parenthèses de la REGEX, donc ici le path (/users/77 par exemple) 
+    const parts = VERSIONED_PATH.exec(path); // on découpe la route en : v1 d'un coté et /route/param/etc de l'autre
+    if (parts === null) {
+        return {kind: "not-found"};
+    }
+
+    const version = parts[1];
+    const rest = parts[2] ?? "/"; // si il n'y a rien dans parts[2] c'est qu'on cherche la route racine "/"
+
+    const results = [
+        registries.get(version),
+        version === defaultVersion ? registries.get(DEFAULT_VERSION) : undefined,
+    ]
+    .filter((registry): registry is Registry => registry !== undefined)
+    .map((registry) => lookup(registry, method, rest));
+
+    const found = results.find((match) => match.kind === "found");
+    if (found !== undefined) {
+        return withVersion(found, version);
+    }
+
+    const allowed = results.flatMap((match) => match.kind === "method-not-allowed" ? match.allowed : []);
+    if (allowed.length > 0) {
+        return {kind: "method-not-allowed", allowed: [...new Set(allowed)].sort()};
+    }
+    return {kind: "not-found"};
+};
+
+
 
 
 
