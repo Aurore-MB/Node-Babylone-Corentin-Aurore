@@ -23,7 +23,7 @@ const pingV1: Controller = (context) => {
 const pingV2: Controller = (context) => {
     return {
         status: 200,
-        body: {pong:true, version: context.apiVersion, serverTime: new Date().toISOString},
+        body: {pong:true, version: context.apiVersion, serverTime: new Date().toISOString()},
         headers: {},
         format: "json",
     };
