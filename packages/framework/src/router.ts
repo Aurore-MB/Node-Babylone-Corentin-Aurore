@@ -166,12 +166,12 @@ const lookupStatic = (registry: Registry, method: string, path: string): RouteMa
         return {kind: "not-found"};
     }
 
-    const controller = methods.get(method); // on récupère le controller associée à la méthode
-    if (controller === undefined) { // si il n'y a pas de controller associé (donc la route existe bien mais juste pas avec cette method)
+    const entry = methods.get(method); // on récupère l'Entry associée à la méthode
+    if (entry === undefined) { // si il n'y a pas d'entry associé (donc la route existe bien mais juste pas avec cette method)
         return { kind: "method-not-allowed", allowed: [...methods.keys()].sort() };
     }
     
-    return { kind: "found", controller: controller, params: {}, version: undefined }; // ici les params sont vides pour une route statique
+    return found(entry, {}); // ici les params sont vides pour une route statique
 }
 
 
@@ -201,54 +201,8 @@ const lookupDynamic = (registry: Registry, method: string, path: string): RouteM
     // et les valeurs des parametres données par hit.captured
     // (les deux sont prévus pour renvoyer leurs infos dans l'ordre) 
     const params = Object.fromEntries(entry.paramNames.map((name, index): [string, string] => [name, hit.captured[index]]));
-    return { kind: "method-not-allowed", allowed: [...hit.handlers.keys()].sort()};
-}
-
-
-// Fonction qui cherche la route dans la map de routes statiques PUIS dans l'arbre des routes dynamiques. DANS LE REGISTRY QU'ON LUI DONNE
-const lookup = (registry: Registry, method: string, path: string): RouteMatch => { // cette fonction renvoie un RouteMatch
-
-    // D'ABORD LES ROUTES STATIQUES CAR ELLES DOIVENT TOUJOURS L'EMPORTER SUR LES ROUTES DYNAMIQUES
-    // ON NE MET PAS DE ROUTE NOT FOUND ICI CAR SI ON NE TROUVE PAS LA ROUTE STATIQUE ON VA VOPIR SI C'EST UNE ROUTE DYNAMIQUE
-    const methods = registry.staticRoutesMap.get(path); // on recupere la Map de methodes associée à la clé {path} dans la Map routes (car la map routes associe une string à une Map de methods) 
-
-    if (methods !== undefined) { // si il y a des methods associées à cette route
-        const entry = methods.get(method) // on récupère la route (controller, nom, middlewares) associée à la méthode
-        if (entry === undefined) { // si il n'y a pas de route associée (donc le chemin existe bien mais juste pas avec cette method)
-            return { kind: "method-not-allowed", allowed: [...methods.keys()].sort() };
-        }
-        return found(entry, {}); // ici les params sont vides pour une route statique
-    }
-
-    // MAINTENANT LES ROUTES DYNAMIQUES SI IL N'Y A PAS EU DE ROUTE STATIQUE
-    const segments = splitRequestPath(path); // renvoie undefined si le décoadage à eu un problèle
-    if (segments === undefined) { // si le décodage a eu un problème alors c'est un 404 route not found
-        return { kind: "not-found" };
-    }
-
-    const hit = findRoute(registry.dynamicRoutesRoot, segments); // cherche dans l'abre des routes dynamiques
-    if (hit === undefined) { // si la route n'est pas dans l'arbre dynamique
-        return { kind: "not-found" };
-    }
-
-    const entry = hit.handlers.get(method);
-    // ici la route existe forcément dans l'arbre.
-    // Donc si entry est undefined (la methode n'existe pas pour cette route)
-    // on renvoie un 405 avec la liste des methods qui existent
-    if (entry === undefined) {
-        return { kind: "method-not-allowed", allowed: [...hit.handlers.keys()].sort() };
-    }
-
-    // Sinon on crée un objet params avec avec :
-    // les noms des parametres donnés par entry.paramNames
-    // et les valeurs des parametres données par hit.captured
-    // (les deux sont prévus pour renvoyer leurs infos dans l'ordre) 
-
-    const params = Object.fromEntries(entry.paramNames.map((name, index): [string, string] => [name, hit.captured[index]]));
     return found(entry, params);
 }
-
-
 
 const withVersion = (match: RouteMatch, version: string | undefined): RouteMatch => {
     return match.kind === 'found' ? {...match, version } : match;
@@ -298,7 +252,7 @@ const combine = (results: RouteMatch[]): RouteMatch => {
 
 const resolveRoute = (method: string, path: string, defaultVersion: string): RouteMatch => {
     const unversionedRegistry = registries.get(UNVERSIONED);
-    const unversionedTargets: Target[] = unversionedRegistry === undefined ? [] : [{registry: unversionedRegistry, path: path, version: path}];
+    const unversionedTargets: Target[] = unversionedRegistry === undefined ? [] : [{registry: unversionedRegistry, path: path, version: undefined}];
 
     const versioned = versionedTargets(path, defaultVersion);
 
@@ -315,52 +269,6 @@ const resolveRoute = (method: string, path: string, defaultVersion: string): Rou
     return combine([...versioned, ...unversionedTargets].map((target) => 
         withVersion(lookupDynamic(target.registry, method, target.path), target.version)));
 };
-
-
-
-
-const OLDresolveRoute = (method: string, path: string, defaultVersion: string): RouteMatch => {
-    // ON COMMENCE PAR CHERCHER DANS LES ROUTES SANS VERISONS
-    const unversioned = registries.get(UNVERSIONED);
-    if (unversioned !== undefined) { // si il existe un Registry pour unversioned
-        const match = lookup(unversioned, method, path); // alors on cherche la route dedans
-        if (match.kind !== "not-found") { // si on trouve la route
-            return match;
-        }
-    }
-
-    // exec renvoie un tableau :
-    // parts[0] vaut la chaine entière sans le découpage
-    // parts[1] vaut le 1er groupe entre parenthèses de la REGEX, donc ici la version (v1 par exemple)
-    // parts[2] vaut le 2eme groupe entre parenthèses de la REGEX, donc ici le path (/users/77 par exemple) 
-    const parts = VERSIONED_PATH.exec(path); // on découpe la route en : v1 d'un coté et /route/param/etc de l'autre
-    if (parts === null) {
-        return {kind: "not-found"};
-    }
-
-    const version = parts[1];
-    const rest = parts[2] ?? "/"; // si il n'y a rien dans parts[2] c'est qu'on cherche la route racine "/"
-
-    const results = [
-        registries.get(version),
-        version === defaultVersion ? registries.get(DEFAULT_VERSION) : undefined,
-    ]
-    .filter((registry): registry is Registry => registry !== undefined)
-    .map((registry) => lookup(registry, method, rest));
-
-    const foundMatch = results.find((match) => match.kind === "found");
-    if (foundMatch !== undefined) {
-        return withVersion(foundMatch, version);
-    }
-
-    const allowed = results.flatMap((match) => match.kind === "method-not-allowed" ? match.allowed : []);
-    if (allowed.length > 0) {
-        return {kind: "method-not-allowed", allowed: [...new Set(allowed)].sort()};
-    }
-    return {kind: "not-found"};
-};
-
-
 
 
 
