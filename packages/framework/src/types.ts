@@ -179,6 +179,12 @@ export interface Registry {
 
 // arbre des routes dynamiques
     dynamicRoutesRoot: RouteNode;
+}
+
+export interface Target {
+    registry: Registry;
+    path: string;
+    version: string | undefined;
 
 // noms de routes déjà utilisés dans cette version (un nom en double est une erreur au démarrage)
     names: Set<string>;
