@@ -226,6 +226,8 @@ const combine = (results: RouteMatch[]): RouteMatch => {
     if (allowed.length > 0) { // si au moins une méthode autorisée est trouvée
         return {kind: "method-not-allowed", allowed: [...new Set(allowed)].sort()}; // on retire les doublons avec new Set, on en fait un tableau et on le trie.
     }
+
+    return {kind: "not-found"};
 }
 
 
