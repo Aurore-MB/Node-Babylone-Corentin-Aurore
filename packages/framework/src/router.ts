@@ -91,6 +91,55 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
 
 
 
+
+// Fonction qui cherche dans la route dans la map des routes statiques D'UN REGISTRE. 
+// Renvoie not found si elle n'y est pas 
+const lookupStatic = (registry: Registry, method: string, path: string): RouteMatch => {
+    const methods = registry.staticRoutesMap.get(path); // on recupere la Map de methodes associée à la clé {path} dans la Map routes (car la map routes associe une string à une Map de methods) 
+
+    if (methods === undefined) { // si pas de routes dans les routes statiques DE CE REGSITRE
+        return {kind: "not-found"};
+    }
+
+    const controller = methods.get(method); // on récupère le controller associée à la méthode
+    if (controller === undefined) { // si il n'y a pas de controller associé (donc la route existe bien mais juste pas avec cette method)
+        return { kind: "method-not-allowed", allowed: [...methods.keys()].sort() };
+    }
+    
+    return { kind: "found", controller: controller, params: {}, version: undefined }; // ici les params sont vides pour une route statique
+}
+
+
+// Fonction qui cherche dans l'arbre des routes dynamiques D'UN REGISTRE. 
+const lookupDynamic = (registry: Registry, method: string, path: string): RouteMatch => {
+    const segments = splitRequestPath(path); // renvoie undefined si le décoadage à eu un problèle
+
+    if (segments === undefined) { // si le décodage a eu un problème alors c'est un 404 route not found
+        return { kind: "not-found" };
+    }
+
+    const hit = findRoute(registry.dynamicRoutesRoot, segments); // cherche dans l'abre des routes dynamiques
+    if (hit === undefined) { // si la route n'est pas dans l'arbre dynamique
+        return { kind: "not-found" };
+    }
+
+    const entry = hit.handlers.get(method);
+    // ici la route existe forcément dans l'arbre.
+    // Donc si entry est undefined (la methode n'existe pas pour cette route)
+    // on renvoie un 405 avec la liste des methods qui existent
+    if (entry === undefined) {
+        return { kind: "method-not-allowed", allowed: [...hit.handlers.keys()].sort() };
+    }
+
+    // Sinon on crée un objet params avec avec :
+    // les noms des parametres donnés par entry.paramNames
+    // et les valeurs des parametres données par hit.captured
+    // (les deux sont prévus pour renvoyer leurs infos dans l'ordre) 
+    const params = Object.fromEntries(entry.paramNames.map((name, index): [string, string] => [name, hit.captured[index]]));
+    return { kind: "method-not-allowed", allowed: [...hit.handlers.keys()].sort()};
+}
+
+
 // Fonction qui cherche la route dans la map de routes statiques PUIS dans l'arbre des routes dynamiques. DANS LE REGISTRY QU'ON LUI DONNE
 const lookup = (registry: Registry, method: string, path: string): RouteMatch => { // cette fonction renvoie un RouteMatch
 
@@ -136,7 +185,7 @@ const lookup = (registry: Registry, method: string, path: string): RouteMatch =>
 
 
 
-const withVersion = (match: RouteMatch, version: string): RouteMatch => {
+const withVersion = (match: RouteMatch, version: string | undefined): RouteMatch => {
     return match.kind === 'found' ? {...match, version } : match;
 }
 

@@ -152,3 +152,9 @@ export interface Registry {
 // arbre des routes dynamiques
     dynamicRoutesRoot: RouteNode;
 }
+
+export interface Target {
+    registry: Registry;
+    path: string;
+    version: string | undefined;
+}
