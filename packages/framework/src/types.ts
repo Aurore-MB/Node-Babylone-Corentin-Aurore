@@ -11,12 +11,12 @@ export interface Context {
     readonly headers: Record<string, string | string[] | undefined>;
 
     // Paramètres extraits par le routeur et le parser
-    readonly params: Record<string, string>;
+    params: Record<string, string>; // pas readonly : le kernel le remplit APRÈS le routage, dans le même objet ctx
     readonly query: URLSearchParams;
-    readonly body: unknown;
+    body: unknown;
 
-    readonly routeName?: string; // log du middleware 
-    readonly apiVersion: string; // adapter le format de la réponse selon la version de l'API, si aucune version n'est précisée dans la route, le framework applique la version par défaut dans config
+    routeName?: string; // log du middleware. Pas readonly : rempli par le kernel après le routage
+    apiVersion: string; // pas readonly : rempli par le kernel après le routage. Sert à adapter le format de la réponse selon la version de l'API, si aucune version n'est précisée dans la route, le framework applique la version par défaut dans config
     user?: { 
         id: string; 
         role: string; 
@@ -50,6 +50,7 @@ export interface AppConfig {
     readonly rateLimitMax: number;
     readonly rateLimitWindowMs: number;
     readonly defaultApiVersion: string;
+    readonly loggerEnabled: boolean; // active ou désactive le middleware de journalisation
 }
 
 // TODO: définir les méthodes de la base de données (ex: table, transaction, etc.)
@@ -100,7 +101,14 @@ export interface ApiErrorResponse {
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export type RouteMatch = 
-    | {kind: "found"; controller: Controller; params: Record<string, string>; version: string | undefined}
+    | {
+        kind: "found";
+        controller: Controller;
+        params: Record<string, string>;
+        version: string | undefined;
+        name: string | undefined; // nom de la route (undefined si elle n'a pas été nommée)
+        middlewares: readonly MiddlewareFn[]; // middlewares propres à la route, à exécuter avant le controller
+    }
     | {kind: "method-not-allowed"; allowed: string[]}
     | {kind: "not-found"};
 
@@ -122,7 +130,9 @@ export type Segment =  // un segment peut etre de l'un de ces trois types
 
 export interface Entry {
     controller: Controller;
-    paramNames: string[]; // on garde les paramètres de la route dans un tableau, dans l'ordre
+    paramNames: string[]; // on garde les paramètres de la route dans un tableau, dans l'ordre (vide pour une route statique)
+    name: string | undefined; // nom de la route, pour les logs et (plus tard) la génération d'URL
+    middlewares: readonly MiddlewareFn[]; // middlewares propres à la route
 }
 
 export interface RouteNode {
@@ -138,7 +148,25 @@ export interface Hit {
 }
 
 export interface RouteOptions {
-    readonly version?: string | false
+    readonly version?: string | false;
+    readonly name?: string; // nom unique de la route dans sa version, ex : "journeys.index"
+    readonly middlewares?: readonly MiddlewareFn[]; // middlewares propres à la route, dans l'ordre d'exécution
+}
+
+// ce qu'on passe à Router.group (tout est facultatif)
+export interface GroupOptions {
+    readonly prefix?: string; // préfixe de chemin, ex : "/journeys" (commence par "/", ne finit pas par "/")
+    readonly name?: string; // préfixe de nom, collé tel quel devant le nom des routes, ex : "journeys." → "journeys.index"
+    readonly middlewares?: readonly MiddlewareFn[]; // middlewares propres au groupe, dans l'ordre d'exécution (avant ceux des routes)
+    readonly version?: string | false; // version appliquée aux routes du groupe (une route peut la remplacer)
+}
+
+// ce que le routeur retient du groupe en cours (cumul de tous les groupes englobants)
+export interface GroupScope {
+    readonly prefix: string;
+    readonly namePrefix: string;
+    readonly middlewares: readonly MiddlewareFn[];
+    readonly version: string | false | undefined;
 }
 
 
@@ -147,7 +175,7 @@ export interface Registry {
 // Double map pour gérer le cas d'erreur 405 si mauvaise methode
 // La première clé string c'est le chemin. Puis la valeur c'est une map dont la clé string est la méthode.
 // Donc pour chasue chemin on a toutes ses méthodes
-    staticRoutesMap: Map<string, Map<string, Controller>>;
+    staticRoutesMap: Map<string, Map<string, Entry>>;
 
 // arbre des routes dynamiques
     dynamicRoutesRoot: RouteNode;
@@ -157,4 +185,7 @@ export interface Target {
     registry: Registry;
     path: string;
     version: string | undefined;
+
+// noms de routes déjà utilisés dans cette version (un nom en double est une erreur au démarrage)
+    names: Set<string>;
 }

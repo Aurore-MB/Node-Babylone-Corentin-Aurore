@@ -1,5 +1,9 @@
 // Point d'entrée public du framework : on export ici ce que l'API pourra importer.
-export type { AppConfig, Context, Controller, Response, RouteOptions } from './types.ts';
+export type { AppConfig, Context, Controller, Response, RouteOptions, GroupOptions, MiddlewareFn, NextFunction } from './types.ts';
+export type { LoggerOptions } from './middleware/logger.ts';
+
+export { compose } from './middleware/compose.ts';
+export { logger } from './middleware/logger.ts';
 
 export { Router } from './router.ts';
 

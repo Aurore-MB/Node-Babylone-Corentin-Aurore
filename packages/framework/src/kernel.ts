@@ -1,127 +1,140 @@
-import type { AppConfig, ApiErrorResponse, Context, RouteMatch } from './types.ts';
-import http from 'node:http'
+import type { AppConfig, ApiErrorResponse, Context, MiddlewareFn, Response } from './types.ts';
+import http from 'node:http';
 import { Router } from './router.ts';
 import { verifyConfig } from './validate-config.ts';
+import { compose } from './middleware/compose.ts';
 
 const SHUTDOWN_TIMEOUT = 8000; // en millisecondes
 
+export interface KernelOptions {
+    readonly middlewares?: readonly MiddlewareFn[];
+}
 
 // La fonction le renvoie rien car elle agit direct sur la response
 const sendJSON = (res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void => {
     if (res.headersSent) { // SI la réponse est déjà partie, on sort
         return;
     }
-
-    const bodyInJSON = JSON.stringify(body); // convertir l'objet (le body) en string format JSON.
-
-    const bodyLenght = Buffer.byteLength(bodyInJSON); // pas .lenght directement car certains caractères font + de 1 octet et ça lenght ne le voit pas. la réponse serait alors coupée. 
-
-    res.writeHead(status, { "content-length": bodyLenght, "content-type": "application/json", ...headers }) // envoyer les en-tetes. ...headers copie chaque entrée de headers.
-
-    res.end(bodyInJSON) // envoyer le body
-}
-
-export interface Kernel {
-    start: () => Promise<void>; // fonction pour démarrer le serveur (renvoie une promesse)
-    stop: () => Promise<void>; // fonction pour arreter le serveur (renvoie une promesse)
+    const bodyInJSON = JSON.stringify(body);
+    const bodyLength = Buffer.byteLength(bodyInJSON); // pas .lenght directement car certains caractères font + de 1 octet et ça lenght ne le voit pas. la réponse serait alors coupée. 
+    res.writeHead(status, { "content-length": bodyLength, "content-type": "application/json", ...headers });
+    res.end(bodyInJSON); // envoyer le body
 };
 
-export const createKernel = (config: AppConfig): Kernel => { // créer l'objet Kernel
+// fabrique une Response au format d'erreur unique (évite de répéter le même objet 4 fois)
+const errorResponse = (status: number, code: string, message: string, headers: Record<string, string> = {}): Response => {
+    const body: ApiErrorResponse = { error: { status, message, code } };
+    return { status, body, headers, format: "json" };
+};
+
+/**
+ * on construit le contexte AVANT de consulter le routeur.
+ * Ce qu'on ne connaît pas encore (params, version, nom de la route) reçoit une valeur provisoire,
+ * remplacée par routeRequest si une route est trouvée. C'est pour ça que params, apiVersion et
+ * routeName ne sont pas readonly dans Context : on les complète dans le MÊME objet, pour que les
+ * middlewares globaux (ex : le logger...) voient ces valeurs.
+ */
+const createContext = (req: http.IncomingMessage, res: http.ServerResponse, config: AppConfig): Context => {
+    const parsedURL = new URL(req.url ?? "/", "http://localhost");
+    return {
+        method: req.method ?? "GET",
+        url: parsedURL,
+        path: parsedURL.pathname,
+        headers: req.headers,
+        params: {},  // provisoire : rempli après le routage
+        query: parsedURL.searchParams,
+        body: undefined,  // TODO : body parser
+        apiVersion: config.defaultApiVersion,  // provisoire : remplacé par la version de la route trouvée
+        config: config,
+        db: {},  // TODO : base de données
+        ip: req.socket.remoteAddress ?? "unknownIpAddress",
+        rawReq: req,
+        rawRes: res,
+    };
+};
+
+/**
+ * le routage est la dernière étape de la chaîne GLOBALE de middleware.
+ */
+const routeRequest = async (ctx: Context): Promise<void> => {
+    const match = Router.resolve(ctx.method, ctx.path, ctx.config.defaultApiVersion);
+
+    if (match.kind === "not-found") {
+        ctx.response = errorResponse(404, "NOT_FOUND", "Route not found");
+        return;
+    }
+
+    if (match.kind === "method-not-allowed") {
+        ctx.response = errorResponse(405, "METHOD_NOT_ALLOWED", "Method not allowed", { allow: match.allowed.join(", ") });
+        return;
+    }
+
+    // la route est trouvée : on complète le MÊME objet ctx (pas de copie {...ctx})
+    ctx.params = match.params;
+    ctx.apiVersion = match.version ?? ctx.config.defaultApiVersion;
+    ctx.routeName = match.name;
+
+    // on exécute les middlewares propres à la route, puis le contrôleur, dans UNE SEULE chaîne.
+    // Le contrôleur est exécuté APRÈS tous les middlewares, et son résultat est rangé dans ctx.response.
+    const controller = match.controller;
+    await compose(match.middlewares, async (routeCtx) => {
+        routeCtx.response = await controller(routeCtx); 
+    })(ctx);
+};
+
+/**
+ * La fonction appelée à chaque requête HTTP. Séparée de createKernel pour pouvoir
+ * la tester avec un vrai serveur HTTP sans démarrer tout le kernel.
+ */
+export const createRequestHandler = (config: AppConfig, globalMiddlewares: readonly MiddlewareFn[] = []) => {
+    // la chaîne est assemblée UNE fois, au démarrage, puis réutilisée pour chaque requête
+    const runChain = compose(globalMiddlewares, routeRequest);
+
+    return async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
+        try {
+            const ctx = createContext(req, res, config);
+
+            await runChain(ctx);
+
+            // UN SEUL envoi, après que toute la chaîne est revenue.
+            // Si personne n'a produit de réponse (un middleware n'a ni répondu ni appelé next),
+            // c'est un bug du serveur : 500.
+            const response = ctx.response ?? errorResponse(500, "INTERNAL_ERROR", "Internal Server Error");
+            sendJSON(res, response.status, response.body, response.headers);
+        }
+        catch (error: unknown) {
+            // dernier filet. Plus tard, l'errorHandler (middleware) gérera les erreurs
+            // normales ; on n'arrivera ici que si un middleware placé AVANT lui plante.
+            console.error(error);
+            const response = errorResponse(500, "INTERNAL_ERROR", "Internal Server Error");
+            sendJSON(res, response.status, response.body, response.headers);
+        }
+    };
+};
+
+export interface Kernel {
+    start: () => Promise<void>;
+    stop: () => Promise<void>;
+}
+
+// createKernel reçoit un 2e paramètre facultatif (pour les middlewares globaux) 
+// pour pouvoir tester le kernel avec un vrai serveur HTTP sans démarrer tout le kernel.
+export const createKernel = (config: AppConfig, options: KernelOptions = {}): Kernel => {
     let server: http.Server | undefined; // variable qui va stocker le serveur (accessible par le startServ mais aussi le stopServ)
 
     const startServ = async () => {
         const configErrors = verifyConfig(config); // on récupère la liste des problèmes de configuration repérés par verifyConfig
-        if (!(configErrors.length === 0)) { // si le tableau renvoyé par verifyConfig n'est pas vide ça veut dire qu'il y a des erreurs de config
-            throw new Error(`Invalid configuration:\n- ${configErrors.join("\n- ")}`); // on donne la liste de toutes le erreurs recensées dans le tableau d'erreurs
+        if (configErrors.length !== 0) { // si ce tableau n'est pas vide = erreurs de config
+            throw new Error(`Invalid configuration:\n- ${configErrors.join("\n- ")}`);
         }
 
         // TODO : Ouvrir la BDD ici (2.1 du sujet le demande)
 
-        server = http.createServer(async (req, res) => {
-
-            try {
-                const method = req.method ?? "GET"; // si req.method n'existe pas alors on lui donne "GET" par défaut
-                const url = req.url ?? "/"; // si req.url est n'existe pas alors on lui donne "/" par défaut
-                const parsedURL = new URL(url, "http://localhost");
-
-                const ip = req.socket.remoteAddress ?? "unknownIpAddress"; // Le Context veut un champ ip.
-                // req.socket.remoteAdress vaut string OU undefined. Si c'est undefined on lui passe alors une string par défaut ("unknownIpAddress") 
-
-
-                const match = Router.resolve(method, parsedURL.pathname, config.defaultApiVersion);
-
-                // -----------------------------------------------------------------------
-                // SI LA ROUTE RECHERCHEE N'EXISTE PAS (Router.resolve a renvoyé "not-found")
-                // ON RENVOIE UNE ERREUR 404 ROUTE NOT FOUND
-                if (match.kind === "not-found") {
-                    const errorResponse: ApiErrorResponse = {
-                        "error": {
-                            status: 404,
-                            message: "Route not found",
-                            code: "NOT_FOUND"
-                        }
-                    };
-                    sendJSON(res, errorResponse.error.status, errorResponse); // on envoie le status puis l'error en entière. 
-                    return;
-                }
-
-                // SI LA ROUTE RECHERCHEE EXISTE MAIS PAS AVEC CETTE METHOD
-                // ON RENVOIE UNE ERREUR 405 METHOD NOT ALLOWED
-                //
-                if (match.kind === "method-not-allowed") {
-                    const errorResponse: ApiErrorResponse = {
-                        "error": {
-                            status: 405,
-                            message: "Method not allowed",
-                            code: "METHOD_NOT_ALLOWED"
-                        }
-                    };
-                    sendJSON(res, errorResponse.error.status, errorResponse, {allow: match.allowed.join(", ")}); // on envoie le status puis l'error en entière. 
-                    return;
-                }
-
-                const endpointController = match.controller; // ici la route avec la method est trouvée donc on récupère son controller.
-                // -----------------------------------------------------------------------
-
-                const context: Context = {
-                    method: method,
-                    url: parsedURL,
-                    path: parsedURL.pathname,
-                    headers: req.headers,
-                    // -----
-                    params: match.params,
-                    query: parsedURL.searchParams,
-                    body: undefined,
-                    apiVersion: match.version ?? config.defaultApiVersion,
-                    config: config,
-                    db: {},
-                    ip: ip,
-                    rawReq: req,
-                    rawRes: res
-                };
-
-                // on range le résultat de l'appel au Controller dans controllerResult
-                const controllerResult = await endpointController(context);
-
-                // on envoie la reponse grace à sendJSON
-                sendJSON(res, controllerResult.status, controllerResult.body, controllerResult.headers);
-            }
-            catch (error: unknown) {
-                const errorResponse: ApiErrorResponse = {
-                    "error": {
-                        status: 500,
-                        message: "Internal Server Error", // on ne met pas le message d'erreir car il pourrait contenir un détail sensible de l'application que le client ne doit pas voir
-                        code: "INTERNAL_ERROR"
-                    }
-                };
-                console.error(error); // c'est ici qu'on l'affiche pour nous, pas dans le message envoyé au client
-                sendJSON(res, errorResponse.error.status, errorResponse);
-            }
-        });
+        server = http.createServer(createRequestHandler(config, options.middlewares));
 
         await new Promise<void>((resolve, reject) => {
             server?.once('error', (error) => {
-                reject(error)
+                reject(error);
             });
             server?.listen(config.port, config.host, () => {
                 resolve();
@@ -134,9 +147,7 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
         process.once("SIGINT", onSignal);
     };
 
-
     const stopServ = async () => {
-
         if (server === undefined) {
             return;
         }
@@ -166,9 +177,12 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
             // TODO : Fermer la BDD ici (2.12 du sujet le demande)
         }*/
 
+
+        // TODO : nettoyer les minuteurs des middlewares (rate limit)
+
         await new Promise<void>((resolve, reject) => {
             currentServer.close((err) => {
-                clearTimeout(forceCloseTimer)
+                clearTimeout(forceCloseTimer);
                 if (err) {
                     reject(err);
                     return;
@@ -176,11 +190,11 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
                 resolve();
                 console.log("Server shutdown");
             });
-        })
+        });
     };
 
     const onSignal = async (signal: NodeJS.Signals): Promise<void> => {
-        console.log(`${signal} : server closing`)
+        console.log(`${signal} : server closing`);
         try {
             await stopServ();
             process.exitCode = 0;
@@ -189,10 +203,10 @@ export const createKernel = (config: AppConfig): Kernel => { // créer l'objet K
             console.error(error);
             process.exitCode = 1; // pour que docker sache que l'arret c'est mal passé. 
         }
-    }
+    };
 
     return {
         start: startServ,
         stop: stopServ,
-    }
+    };
 };

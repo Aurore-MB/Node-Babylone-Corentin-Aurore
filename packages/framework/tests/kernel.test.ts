@@ -1,0 +1,321 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import http from 'node:http';
+import { createKernel, createRequestHandler } from '../src/kernel.ts';
+import { Router } from '../src/router.ts';
+import { logger } from '../src/middleware/logger.ts';
+import type { MiddlewareFn } from '../src/types.ts';
+import { makeTestConfig } from './helpers/fake-context.ts';
+
+/**
+ * Démarre un vrai serveur HTTP sur un port libre avec le handler du kernel,
+ * et renvoie son URL + une fonction pour l'arrêter. Chaque test a SON serveur (isolation, §2.10).
+ */
+const startTestServer = async (middlewares?: readonly MiddlewareFn[]) => {
+    const handler = middlewares === undefined
+        ? createRequestHandler(makeTestConfig())
+        : createRequestHandler(makeTestConfig(), middlewares);
+    const server = http.createServer(handler);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    const port = typeof address === 'object' && address !== null ? address.port : 0;
+    return {
+        url: `http://127.0.0.1:${port}`,
+        close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    };
+};
+
+beforeEach(() => {
+    Router.clear(); // le registre est global : on le vide avant chaque test
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+describe('kernel — chaîne de middlewares', () => {
+    it('route trouvée : le contrôleur répond et le logger voit le statut 200', async () => {
+        Router.get('/ping', (ctx) => ({ status: 200, body: { version: ctx.apiVersion }, headers: {}, format: 'json' }));
+        const lines: string[] = [];
+        const app = await startTestServer([logger({ write: (l) => lines.push(l) })]);
+
+        const res = await fetch(`${app.url}/v1/ping`);
+        await app.close();
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ version: 'v1' });
+        expect(lines[0]).toMatch(/^GET \/v1\/ping 200 /);
+    });
+
+    it('exécute globaux puis middlewares de route, en oignon, et le logger voit le nom de la route', async () => {
+        const trace: string[] = [];
+        const tracing = (name: string): MiddlewareFn => async (_ctx, next) => {
+            trace.push(`${name}-avant`);
+            await next();
+            trace.push(`${name}-après`);
+        };
+        Router.get('/journeys', () => {
+            trace.push('controller');
+            return { status: 200, body: {}, headers: {}, format: 'json' };
+        }, { name: 'journeys.index', middlewares: [tracing('route1'), tracing('route2')] });
+        const lines: string[] = [];
+        const app = await startTestServer([logger({ write: (l) => lines.push(l) }), tracing('global')]);
+
+        await fetch(`${app.url}/v1/journeys`);
+        await app.close();
+
+        expect(trace).toEqual([
+            'global-avant', 'route1-avant', 'route2-avant',
+            'controller',
+            'route2-après', 'route1-après', 'global-après',
+        ]);
+        expect(lines[0]).toContain('route=journeys.index');
+    });
+
+    it('ordre complet exigé (§2.5) : globaux → groupe externe → groupe interne → route, en oignon', async () => {
+        const trace: string[] = [];
+        const tracing = (name: string): MiddlewareFn => async (_ctx, next) => {
+            trace.push(`${name}-avant`);
+            await next();
+            trace.push(`${name}-après`);
+        };
+        Router.group({ prefix: '/journeys', name: 'journeys.', middlewares: [tracing('groupeExterne')] }, () => {
+            Router.group({ prefix: '/{id}/steps', name: 'steps.', middlewares: [tracing('groupeInterne')] }, () => {
+                Router.post('/', () => {
+                    trace.push('controller');
+                    return { status: 201, body: {}, headers: {}, format: 'json' };
+                }, { name: 'store', middlewares: [tracing('route')] });
+            });
+        });
+        const lines: string[] = [];
+        const app = await startTestServer([logger({ write: (l) => lines.push(l) }), tracing('global1'), tracing('global2')]);
+
+        const res = await fetch(`${app.url}/v1/journeys/4/steps`, { method: 'POST' });
+        await app.close();
+
+        expect(res.status).toBe(201);
+        expect(trace).toEqual([
+            'global1-avant', 'global2-avant', 'groupeExterne-avant', 'groupeInterne-avant', 'route-avant',
+            'controller',
+            'route-après', 'groupeInterne-après', 'groupeExterne-après', 'global2-après', 'global1-après',
+        ]);
+        expect(lines[0]).toContain('route=journeys.steps.store'); // nom final calculé par les groupes
+    });
+
+    it('un middleware de groupe peut refuser l\'accès à toutes les routes du groupe', async () => {
+        const controller = vi.fn(() => ({ status: 200, body: {}, headers: {}, format: 'json' }));
+        const deny: MiddlewareFn = (ctx) => {
+            ctx.response = { status: 401, body: { error: 'unauthorized' }, headers: {}, format: 'json' };
+        };
+        Router.get('/journeys', controller); // route publique, hors du groupe
+        Router.group({ middlewares: [deny] }, () => {
+            Router.get('/me', controller);
+            Router.post('/journeys', controller);
+        });
+        const app = await startTestServer();
+
+        const publicRes = await fetch(`${app.url}/v1/journeys`);
+        const meRes = await fetch(`${app.url}/v1/me`);
+        const createRes = await fetch(`${app.url}/v1/journeys`, { method: 'POST' });
+        await app.close();
+
+        expect(publicRes.status).toBe(200);
+        expect(meRes.status).toBe(401);
+        expect(createRes.status).toBe(401);
+        expect(controller).toHaveBeenCalledOnce(); // seulement pour la route publique
+    });
+
+    it('un middleware de route peut court-circuiter : le contrôleur ne tourne pas', async () => {
+        const controller = vi.fn(() => ({ status: 200, body: {}, headers: {}, format: 'json' }));
+        const forbid: MiddlewareFn = (ctx) => {
+            ctx.response = { status: 403, body: { error: 'forbidden' }, headers: {}, format: 'json' };
+        };
+        Router.delete('/admin/comments/{id}', controller, { middlewares: [forbid] });
+        const app = await startTestServer();
+
+        const res = await fetch(`${app.url}/v1/admin/comments/5`, { method: 'DELETE' });
+        await app.close();
+
+        expect(res.status).toBe(403);
+        expect(controller).not.toHaveBeenCalled();
+    });
+
+    it('transmet les paramètres de la route au contrôleur', async () => {
+        Router.get('/users/{id}', (ctx) => ({ status: 200, body: ctx.params, headers: {}, format: 'json' }));
+        const app = await startTestServer();
+
+        const res = await fetch(`${app.url}/v1/users/42`);
+        await app.close();
+
+        expect(await res.json()).toEqual({ id: '42' });
+    });
+
+    it('404 : passe AUSSI par les middlewares globaux', async () => {
+        const lines: string[] = [];
+        const app = await startTestServer([logger({ write: (l) => lines.push(l) })]);
+
+        const res = await fetch(`${app.url}/v1/nothing-here`);
+        await app.close();
+
+        expect(res.status).toBe(404);
+        expect(await res.json()).toEqual({ error: { status: 404, message: 'Route not found', code: 'NOT_FOUND' } });
+        expect(lines[0]).toMatch(/^GET \/v1\/nothing-here 404 /);
+    });
+
+    it('405 : renvoie Allow et passe aussi par les middlewares globaux', async () => {
+        Router.get('/ping', () => ({ status: 200, body: {}, headers: {}, format: 'json' }));
+        Router.post('/ping', () => ({ status: 201, body: {}, headers: {}, format: 'json' }));
+        const lines: string[] = [];
+        const app = await startTestServer([logger({ write: (l) => lines.push(l) })]);
+
+        const res = await fetch(`${app.url}/v1/ping`, { method: 'DELETE' });
+        await app.close();
+
+        expect(res.status).toBe(405);
+        expect(res.headers.get('allow')).toBe('GET, POST');
+        expect(lines[0]).toMatch(/^DELETE \/v1\/ping 405 /);
+    });
+
+    it("un middleware global peut répondre sans appeler next() : le contrôleur n'est pas appelé", async () => {
+        const controller = vi.fn(() => ({ status: 200, body: {}, headers: {}, format: 'json' }));
+        Router.get('/ping', controller);
+        const deny: MiddlewareFn = (ctx) => {
+            ctx.response = { status: 429, body: { error: 'too many' }, headers: { 'retry-after': '5' }, format: 'json' };
+        };
+        const app = await startTestServer([deny]);
+
+        const res = await fetch(`${app.url}/v1/ping`);
+        await app.close();
+
+        expect(res.status).toBe(429);
+        expect(res.headers.get('retry-after')).toBe('5');
+        expect(controller).not.toHaveBeenCalled();
+    });
+
+    it('un middleware agit APRÈS le contrôleur avant l\'envoi (la réponse n\'est envoyée qu\'une fois, à la fin)', async () => {
+        Router.get('/ping', () => ({ status: 200, body: { ok: true }, headers: {}, format: 'json' }));
+        const addHeader: MiddlewareFn = async (ctx, next) => {
+            await next();
+            if (ctx.response !== undefined) {
+                ctx.response = { ...ctx.response, headers: { ...ctx.response.headers, 'x-after': 'yes' } };
+            }
+        };
+        const app = await startTestServer([addHeader]);
+
+        const res = await fetch(`${app.url}/v1/ping`);
+        await app.close();
+
+        expect(res.headers.get('x-after')).toBe('yes');
+    });
+
+    it('erreur dans le contrôleur : 500 générique, sans fuite du message, et le logger logge 500', async () => {
+        Router.get('/boom', () => { throw new Error('DB password=xyz'); });
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const lines: string[] = [];
+        const app = await startTestServer([logger({ write: (l) => lines.push(l) })]);
+
+        const res = await fetch(`${app.url}/v1/boom`);
+        const text = await res.text();
+        await app.close();
+
+        expect(res.status).toBe(500);
+        expect(text).not.toContain('xyz');
+        expect(JSON.parse(text)).toEqual({ error: { status: 500, message: 'Internal Server Error', code: 'INTERNAL_ERROR' } });
+        expect(errorLog).toHaveBeenCalledOnce();
+        expect(lines[0]).toMatch(/^GET \/v1\/boom 500 /);
+    });
+
+    it("500 si aucun middleware n'a produit de réponse ni appelé next()", async () => {
+        const silent: MiddlewareFn = () => {};
+        const app = await startTestServer([silent]);
+
+        const res = await fetch(`${app.url}/v1/ping`);
+        await app.close();
+
+        expect(res.status).toBe(500);
+    });
+});
+
+describe('kernel — une réponse n\'est envoyée qu\'une seule fois (§2.5)', () => {
+    it('un middleware qui pose une réponse PUIS poursuit la chaîne ne provoque pas de double envoi', async () => {
+        const controller = vi.fn(() => ({ status: 200, body: { from: 'controller' }, headers: {}, format: 'json' }));
+        Router.get('/ping', controller);
+        const respondThenContinue: MiddlewareFn = async (ctx, next) => {
+            ctx.response = { status: 202, body: { from: 'middleware' }, headers: {}, format: 'json' };
+            await next();
+        };
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const app = await startTestServer([respondThenContinue]);
+
+        const res = await fetch(`${app.url}/v1/ping`);
+        const body: unknown = await res.json();
+        await app.close();
+
+        expect(controller).toHaveBeenCalledOnce();
+        expect(res.status).toBe(200); // la dernière réponse posée (celle du contrôleur) est la seule envoyée
+        expect(body).toEqual({ from: 'controller' });
+        expect(errorLog).not.toHaveBeenCalled(); // aucune erreur « headers already sent »
+    });
+
+    it('un middleware qui écrit DIRECTEMENT sur rawRes puis poursuit : le kernel n\'envoie pas une 2e fois', async () => {
+        const controller = vi.fn(() => ({ status: 200, body: { from: 'controller' }, headers: {}, format: 'json' }));
+        Router.get('/ping', controller);
+        const writeRawThenContinue: MiddlewareFn = async (ctx, next) => {
+            ctx.rawRes.writeHead(203, { 'content-type': 'text/plain' });
+            ctx.rawRes.end('raw');
+            await next();
+        };
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const app = await startTestServer([writeRawThenContinue]);
+
+        const res = await fetch(`${app.url}/v1/ping`);
+        const text = await res.text();
+        await app.close();
+
+        expect(controller).toHaveBeenCalledOnce();
+        expect(res.status).toBe(203); // la première écriture réelle est gardée
+        expect(text).toBe('raw');
+        expect(errorLog).not.toHaveBeenCalled();
+    });
+
+    it('même si le contrôleur plante après une écriture brute, le filet du kernel ne renvoie rien', async () => {
+        Router.get('/boom', () => { throw new Error('boom'); });
+        const writeRawThenContinue: MiddlewareFn = async (ctx, next) => {
+            ctx.rawRes.writeHead(203, { 'content-type': 'text/plain' });
+            ctx.rawRes.end('raw');
+            await next();
+        };
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const app = await startTestServer([writeRawThenContinue]);
+
+        const res = await fetch(`${app.url}/v1/boom`);
+        const text = await res.text();
+        await app.close();
+
+        expect(res.status).toBe(203);
+        expect(text).toBe('raw');
+        expect(errorLog).toHaveBeenCalledOnce(); // l'erreur du contrôleur est bien journalisée, mais rien n'est renvoyé
+    });
+});
+
+describe('kernel — démarrage et arrêt', () => {
+    it('refuse de démarrer avec une configuration invalide, en nommant la valeur fautive', async () => {
+        const kernel = createKernel(makeTestConfig({ jwtSecret: '' }));
+
+        await expect(kernel.start()).rejects.toThrow("'jwtSecret' cannot be empty");
+    });
+
+    it('démarre puis s\'arrête proprement', async () => {
+        const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+        const kernel = createKernel(makeTestConfig(), { middlewares: [] });
+
+        await kernel.start();
+        await kernel.stop();
+
+        expect(log).toHaveBeenCalledWith(expect.stringContaining('listening on'));
+        expect(log).toHaveBeenCalledWith('Server shutdown');
+    });
+
+    it('stop() sans start() ne fait rien', async () => {
+        await expect(createKernel(makeTestConfig()).stop()).resolves.toBeUndefined();
+    });
+});
