@@ -212,6 +212,22 @@ const versionedTargets = (path: string, defaultVersion: string): Target[] => {
     .map((registry) => ({registry: registry, path: restOfPath, version: version}));
 }
 
+const combine = (results: RouteMatch[]): RouteMatch => {
+    // .find pour trouver le PREMIER élément du tableau. (undefined si il n'y en a aucun)
+    // donc icic on chercher le premier "found" du tableau
+    const found = results.find((match) => match.kind === "found");
+
+    if (found !== undefined) { // si un élément a été trouvé
+        return found; // on le return
+    }
+
+    // si on a des methodes not allowed on prend leurs méthodes autorisées
+    const allowed = results.flatMap((match) => match.kind === "method-not-allowed" ? match.allowed : []);
+    if (allowed.length > 0) { // si au moins une méthode autorisée est trouvée
+        return {kind: "method-not-allowed", allowed: [...new Set(allowed)].sort()}; // on retire les doublons avec new Set, on en fait un tableau et on le trie.
+    }
+}
+
 
 
 const resolveRoute = (method: string, path: string, defaultVersion: string): RouteMatch => {
