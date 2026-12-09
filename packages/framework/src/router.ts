@@ -166,12 +166,12 @@ const lookupStatic = (registry: Registry, method: string, path: string): RouteMa
         return {kind: "not-found"};
     }
 
-    const controller = methods.get(method); // on récupère le controller associée à la méthode
-    if (controller === undefined) { // si il n'y a pas de controller associé (donc la route existe bien mais juste pas avec cette method)
+    const entry = methods.get(method); // on récupère l'Entry associée à la méthode
+    if (entry === undefined) { // si il n'y a pas d'entry associé (donc la route existe bien mais juste pas avec cette method)
         return { kind: "method-not-allowed", allowed: [...methods.keys()].sort() };
     }
     
-    return { kind: "found", controller: controller, params: {}, version: undefined }; // ici les params sont vides pour une route statique
+    return found(entry, {}); // ici les params sont vides pour une route statique
 }
 
 
@@ -201,7 +201,7 @@ const lookupDynamic = (registry: Registry, method: string, path: string): RouteM
     // et les valeurs des parametres données par hit.captured
     // (les deux sont prévus pour renvoyer leurs infos dans l'ordre) 
     const params = Object.fromEntries(entry.paramNames.map((name, index): [string, string] => [name, hit.captured[index]]));
-    return { kind: "method-not-allowed", allowed: [...hit.handlers.keys()].sort()};
+    return found(entry, params);
 }
 
 const withVersion = (match: RouteMatch, version: string | undefined): RouteMatch => {
@@ -252,7 +252,7 @@ const combine = (results: RouteMatch[]): RouteMatch => {
 
 const resolveRoute = (method: string, path: string, defaultVersion: string): RouteMatch => {
     const unversionedRegistry = registries.get(UNVERSIONED);
-    const unversionedTargets: Target[] = unversionedRegistry === undefined ? [] : [{registry: unversionedRegistry, path: path, version: path}];
+    const unversionedTargets: Target[] = unversionedRegistry === undefined ? [] : [{registry: unversionedRegistry, path: path, version: undefined}];
 
     const versioned = versionedTargets(path, defaultVersion);
 
@@ -269,52 +269,6 @@ const resolveRoute = (method: string, path: string, defaultVersion: string): Rou
     return combine([...versioned, ...unversionedTargets].map((target) => 
         withVersion(lookupDynamic(target.registry, method, target.path), target.version)));
 };
-
-
-
-
-const OLDresolveRoute = (method: string, path: string, defaultVersion: string): RouteMatch => {
-    // ON COMMENCE PAR CHERCHER DANS LES ROUTES SANS VERISONS
-    const unversioned = registries.get(UNVERSIONED);
-    if (unversioned !== undefined) { // si il existe un Registry pour unversioned
-        const match = lookup(unversioned, method, path); // alors on cherche la route dedans
-        if (match.kind !== "not-found") { // si on trouve la route
-            return match;
-        }
-    }
-
-    // exec renvoie un tableau :
-    // parts[0] vaut la chaine entière sans le découpage
-    // parts[1] vaut le 1er groupe entre parenthèses de la REGEX, donc ici la version (v1 par exemple)
-    // parts[2] vaut le 2eme groupe entre parenthèses de la REGEX, donc ici le path (/users/77 par exemple) 
-    const parts = VERSIONED_PATH.exec(path); // on découpe la route en : v1 d'un coté et /route/param/etc de l'autre
-    if (parts === null) {
-        return {kind: "not-found"};
-    }
-
-    const version = parts[1];
-    const rest = parts[2] ?? "/"; // si il n'y a rien dans parts[2] c'est qu'on cherche la route racine "/"
-
-    const results = [
-        registries.get(version),
-        version === defaultVersion ? registries.get(DEFAULT_VERSION) : undefined,
-    ]
-    .filter((registry): registry is Registry => registry !== undefined)
-    .map((registry) => lookup(registry, method, rest));
-
-    const foundMatch = results.find((match) => match.kind === "found");
-    if (foundMatch !== undefined) {
-        return withVersion(foundMatch, version);
-    }
-
-    const allowed = results.flatMap((match) => match.kind === "method-not-allowed" ? match.allowed : []);
-    if (allowed.length > 0) {
-        return {kind: "method-not-allowed", allowed: [...new Set(allowed)].sort()};
-    }
-    return {kind: "not-found"};
-};
-
-
 
 
 
