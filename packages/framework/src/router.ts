@@ -231,8 +231,30 @@ const combine = (results: RouteMatch[]): RouteMatch => {
 }
 
 
-
 const resolveRoute = (method: string, path: string, defaultVersion: string): RouteMatch => {
+    const unversionedRegistry = registries.get(UNVERSIONED);
+    const unversionedTargets: Target[] = unversionedRegistry === undefined ? [] : [{registry: unversionedRegistry, path: path, version: path}];
+
+    const versioned = versionedTargets(path, defaultVersion);
+
+
+    // ON CHERCHE D'ABORD LES ROUTES STATIQUES
+    const statics = combine([...unversionedTargets, ...versioned].map((target) => 
+        withVersion(lookupStatic(target.registry, method, target.path), target.version)));
+    if (statics.kind !== "not-found") { // SI on trouve une route statique on la return direct
+        return statics;
+    }
+    // SINON
+
+    // ON CHERCHE ENSUITE LES ROUTES DYNAMIQUES
+    return combine([...versioned, ...unversionedTargets].map((target) => 
+        withVersion(lookupDynamic(target.registry, method, target.path), target.version)));
+};
+
+
+
+
+const OLDresolveRoute = (method: string, path: string, defaultVersion: string): RouteMatch => {
     // ON COMMENCE PAR CHERCHER DANS LES ROUTES SANS VERISONS
     const unversioned = registries.get(UNVERSIONED);
     if (unversioned !== undefined) { // si il existe un Registry pour unversioned
