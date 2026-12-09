@@ -1,6 +1,6 @@
 import { compilePattern, splitRequestPath } from './pattern.ts';
 import { createNode, findRoute, insertRoute } from './trie.ts';
-import type { Controller, Registry, HttpMethod, RouteOptions, RouteNode, RouteMatch } from './types.ts';
+import type { Controller, Registry, HttpMethod, RouteOptions, RouteNode, RouteMatch, Target } from './types.ts';
 
 
 const UNVERSIONED = "@unversioned"; // on veut pouvoir avoir des routes non versionnées, comme /health par exemple
@@ -189,6 +189,28 @@ const withVersion = (match: RouteMatch, version: string | undefined): RouteMatch
     return match.kind === 'found' ? {...match, version } : match;
 }
 
+
+const versionedTargets = (path: string, defaultVersion: string): Target[] => {
+    // exec renvoie un tableau :
+    // parts[0] vaut la chaine entière sans le découpage
+    // parts[1] vaut le 1er groupe entre parenthèses de la REGEX, donc ici la version (v1 par exemple)
+    // parts[2] vaut le 2eme groupe entre parenthèses de la REGEX, donc ici le path (/users/77 par exemple) 
+    const parts = VERSIONED_PATH.exec(path); // on découpe la route en : v1 d'un coté et /route/param/etc de l'autre
+    
+    if (parts === null) { // le chemoin ne commence pas par v1 ....
+        return [];
+    }
+
+    const version = parts[1];
+    const restOfPath = parts[2] ?? "/"; // si il n'y a rien dans parts[2] c'est qu'on cherche la route racine "/"
+
+    return [
+        registries.get(version), 
+        version === defaultVersion ? registries.get(DEFAULT_VERSION) : undefined,
+    ]
+    .filter((registry): registry is Registry => registry !== undefined) // retire tous les undefined
+    .map((registry) => ({registry: registry, path: restOfPath, version: version}));
+}
 
 
 
