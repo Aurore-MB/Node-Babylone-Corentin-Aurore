@@ -66,4 +66,5 @@ export const config: AppConfig = {
     rateLimitMax: readNumber("RATE_LIMIT_MAX", 100),
     rateLimitWindowMs: readNumber("RATE_LIMIT_WINDOW_MS", 60000),
     defaultApiVersion: readString("DEFAULT_API_VERSION", "v1"),
+    loggerEnabled: readBoolean("LOGGER_ENABLED", true),
 }

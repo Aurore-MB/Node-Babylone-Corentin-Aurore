@@ -1,10 +1,16 @@
 import { config } from "./config.ts";
-import { createKernel } from "@node-project/framework";
+import { createKernel, logger } from "@node-project/framework";
 
 import "./routes.ts"; // un import juste pour éxécuter routes.ts une fois
 
 
-export const kernel = createKernel(config);
+// middlewares globaux : exécutés dans cet ordre pour CHAQUE requête (y compris 404 et 405)
+// ordre : logger() → securityHeaders → errorHandler → cors → rateLimit → compression -> bodyParser → router -> controller
+export const kernel = createKernel(config, {
+  middlewares: [
+    logger(), // le plus externe : il mesure toute la chaîne et voit le statut final (activable via LOGGER_ENABLED)
+  ],
+});
 
 try {
   await kernel.start();
