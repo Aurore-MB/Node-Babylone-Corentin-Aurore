@@ -10,13 +10,6 @@
     "dev": "tsx watch --env-file=../../.env src/index.ts"
   },
   "dependencies": {
-    "@node-project/framework": "*",
-    "bcryptjs": "^3.0.3",
-    "jsonwebtoken": "^9.0.3",
-    "pg": "^8.23.1"
-  },
-  "devDependencies": {
-    "@types/jsonwebtoken": "^9.0.10",
-    "@types/pg": "^8.23.1"
+    "@node-project/framework": "*"
   }
 }

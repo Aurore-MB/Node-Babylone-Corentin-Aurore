@@ -4,3 +4,4 @@ letsencrypt/
 .env
 .env.*
 !.env.example
+coverage/
