@@ -106,3 +106,45 @@ docker system prune -a --volumes
 - [Docker Compose](https://docs.docker.com/compose/)
 - [Traefik Documentation](https://doc.traefik.io/)
 - [Let's Encrypt](https://letsencrypt.org/)
+
+
+--------------------------------------------------------------------------------------------------------
+
+# PostgreSQL — Développement local
+
+La base de données PostgreSQL 17 est exécutée avec Docker Compose
+
+# Configuration
+
+1. Copier le fichier `.env.example` vers `.env` avec `cp -n .env.example .env`
+2. Renseigner les variables `POSTGRES_USER`, `POSTGRES_PASSWORD` et `POSTGRES_DB`
+3. Compléter `DATABASE_URL` avec les identifiants choisis
+4. Générer un secret JWT avec `openssl rand -hex 32`
+
+PostgreSQL est accessible localement sur le port `5433`
+
+Le fichier `.env` contient des secrets et ne doit jamais être versionné
+
+# Démarrer PostgreSQL
+
+docker compose up -d postgres
+
+# Vérifier l'état du conteneur
+
+docker compose ps
+
+# Accéder à PostgreSQL
+
+docker compose exec postgres psql -U travel_user -d travel_db
+
+# pour ester la base de données
+
+Exécuter la requête SQL `SELECT 2 + 2;`
+
+Le résultat attendu est `4`.
+
+# Arrêter PostgreSQL
+
+`docker compose stop postgres`
+
+Les données sont conservées dans le volume Docker `postgres_data`
