@@ -1,5 +1,5 @@
 import { config } from "./config.ts";
-import { createKernel, logger, rateLimit } from "@node-project/framework";
+import { createKernel, errorHandler, logger, rateLimit } from "@node-project/framework";
 
 import "./routes.ts"; // un import juste pour éxécuter routes.ts une fois
 
@@ -10,6 +10,7 @@ const limiter = rateLimit();
 export const kernel = createKernel(config, {
   middlewares: [
     logger(), // le plus externe : il mesure toute la chaîne et voit le statut final (activable via LOGGER_ENABLED)
+    errorHandler(), // format unique (500 générique si erreur interne)
     limiter.middleware, // limite par IP (RATE_LIMIT_MAX requêtes par RATE_LIMIT_WINDOW_MS)
   ],
   onStop: [limiter.close], // annule les minuteurs du rate limit à l'arrêt
