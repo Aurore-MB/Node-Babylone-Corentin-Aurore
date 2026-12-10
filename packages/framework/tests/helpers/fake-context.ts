@@ -24,6 +24,7 @@ export const makeTestConfig = (overrides: Partial<AppConfig> = {}): AppConfig =>
     rateLimitWindowMs: 1000,
     defaultApiVersion: 'v1',
     loggerEnabled: true,
+    trustProxy: false,
     ...overrides,
 });
 

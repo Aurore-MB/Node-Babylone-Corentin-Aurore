@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { logger, formatLogLine } from '../src/middleware/logger.ts';
 import { compose } from '../src/middleware/compose.ts';
 import type { MiddlewareFn, Response } from '../src/types.ts';
@@ -6,14 +6,12 @@ import { makeFakeCtx, makeTestConfig } from './helpers/fake-context.ts';
 
 const ok: Response = { status: 200, body: {}, headers: {}, format: 'json' };
 
-// fausse horloge : renvoie les valeurs données, dans l'ordre
-const fakeClock = (...values: number[]): (() => number) => {
-    const fn = vi.fn<() => number>();
-    values.forEach((value) => fn.mockReturnValueOnce(value));
-    return fn;
-};
+beforeEach(() => {
+    vi.useFakeTimers(); // simule aussi performance.now : on contrôle la durée mesurée par le logger
+});
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
 });
 
@@ -66,9 +64,12 @@ describe('logger middleware', () => {
     it('écrit une ligne APRÈS la requête, avec le statut et la durée mesurée', async () => {
         const lines: string[] = [];
         const ctx = makeFakeCtx();
-        const mw = logger({ write: (line) => lines.push(line), now: fakeClock(10, 25) });
+        const mw = logger({ write: (line) => lines.push(line) });
 
-        await compose([mw], (c) => { c.response = ok; })(ctx);
+        await compose([mw], (c) => {
+            vi.advanceTimersByTime(15); // le contrôleur "prend" 15 ms
+            c.response = ok;
+        })(ctx);
 
         expect(lines).toHaveLength(1);
         expect(lines[0]).toContain(' 200 ');
@@ -77,7 +78,7 @@ describe('logger middleware', () => {
 
     it("n'écrit rien AVANT next() : la ligne arrive une fois la suite terminée", async () => {
         const lines: string[] = [];
-        const mw = logger({ write: (line) => lines.push(line), now: fakeClock(0, 0) });
+        const mw = logger({ write: (line) => lines.push(line) });
         let linesDuringController = -1;
 
         await compose([mw], (c) => {
@@ -96,7 +97,7 @@ describe('logger middleware', () => {
         };
         const final = vi.fn();
 
-        await compose([logger({ write: (l) => lines.push(l), now: fakeClock(0, 1) }), deny], final)(makeFakeCtx());
+        await compose([logger({ write: (l) => lines.push(l) }), deny], final)(makeFakeCtx());
 
         expect(final).not.toHaveBeenCalled();
         expect(lines[0]).toContain(' 401 ');
@@ -104,7 +105,7 @@ describe('logger middleware', () => {
 
     it('écrit quand même une ligne (statut 500) si une exception le traverse, puis relance l\'erreur', async () => {
         const lines: string[] = [];
-        const mw = logger({ write: (l) => lines.push(l), now: fakeClock(0, 3) });
+        const mw = logger({ write: (l) => lines.push(l) });
         const ctx = makeFakeCtx();
 
         const run = compose([mw], (c) => {
@@ -120,7 +121,7 @@ describe('logger middleware', () => {
     it('affiche "-" comme statut si aucune réponse n\'a été produite', async () => {
         const lines: string[] = [];
 
-        await compose([logger({ write: (l) => lines.push(l), now: fakeClock(0, 0) })], () => {})(makeFakeCtx());
+        await compose([logger({ write: (l) => lines.push(l) })], () => {})(makeFakeCtx());
 
         expect(lines[0]).toContain('GET /v1/journeys?page=2 - ');
     });
@@ -128,7 +129,7 @@ describe('logger middleware', () => {
     it('voit le nom de la route rempli APRÈS lui (même objet ctx)', async () => {
         const lines: string[] = [];
 
-        await compose([logger({ write: (l) => lines.push(l), now: fakeClock(0, 0) })], (c) => {
+        await compose([logger({ write: (l) => lines.push(l) })], (c) => {
             c.routeName = 'journeys.index'; // c'est ce que fera le kernel après le routage
             c.response = ok;
         })(makeFakeCtx());
@@ -153,13 +154,11 @@ describe('logger middleware', () => {
         await expect(compose([logger()], () => { throw new Error('boom'); })(ctx)).rejects.toThrow('boom');
     });
 
-    it('utilise console.log et performance.now par défaut', async () => {
+    it('utilise console.log par défaut', async () => {
         const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-        const clock = vi.spyOn(performance, 'now');
 
         await compose([logger()], (c) => { c.response = ok; })(makeFakeCtx());
 
-        expect(clock).toHaveBeenCalledTimes(2);
         expect(log).toHaveBeenCalledOnce();
         expect(log.mock.calls[0]?.[0]).toContain('GET /v1/journeys?page=2 200');
     });
