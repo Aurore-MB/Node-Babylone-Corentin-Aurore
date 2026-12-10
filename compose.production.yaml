@@ -33,6 +33,9 @@ services:
     container_name: project
     restart: unless-stopped
     env_file: .env.production
+    environment:
+      # l'API n'expose aucun port : elle n'est joignable que par Traefik, on peut donc croire son X-Forwarded-For
+      TRUST_PROXY: "true"
     healthcheck:
       test: ["CMD", "sh", "-c", "curl -f http://localhost:8000/health || exit 1"]
       interval: 10s

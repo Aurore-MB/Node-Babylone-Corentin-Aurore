@@ -1,14 +1,12 @@
 import type { Context, MiddlewareFn } from '../types.ts';
 
 /**
- * Options du logger. Les deux sont facultatives : en production on garde les valeurs par défaut,
- * en test on les remplace pour capturer les lignes et contrôler le temps.
+ * Options du logger. Facultative : en production on garde console.log,
+ * en test on la remplace pour capturer les lignes.
  */
 export interface LoggerOptions {
     /** où écrire la ligne (par défaut : console.log) */
     readonly write?: (line: string) => void;
-    /** horloge en millisecondes (par défaut : performance.now, insensible aux changements d'heure système) */
-    readonly now?: () => number;
 }
 
 const NONE = '-';
@@ -57,7 +55,6 @@ export const formatLogLine = (ctx: Context, status: number | string, durationMs:
  */
 export const logger = (options: LoggerOptions = {}): MiddlewareFn => {
     const write = options.write ?? ((line: string): void => { console.log(line); });
-    const now = options.now ?? ((): number => performance.now());
 
     return async (ctx, next) => {
         if (!ctx.config.loggerEnabled) {
@@ -65,7 +62,7 @@ export const logger = (options: LoggerOptions = {}): MiddlewareFn => {
             return;
         }
 
-        const start = now();
+        const start = performance.now(); 
         let failed = false;
 
         try {
@@ -75,7 +72,7 @@ export const logger = (options: LoggerOptions = {}): MiddlewareFn => {
             throw error;
         } finally {
             const status = failed ? 500 : ctx.response?.status ?? NONE;
-            write(formatLogLine(ctx, status, now() - start));
+            write(formatLogLine(ctx, status, performance.now() - start)); // on logge même si next() a échoué
         }
     };
 };

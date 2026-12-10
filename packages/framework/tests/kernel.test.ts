@@ -315,7 +315,46 @@ describe('kernel — démarrage et arrêt', () => {
         expect(log).toHaveBeenCalledWith('Server shutdown');
     });
 
+    it('stop() appelle les fonctions de nettoyage onStop (ex : minuteurs du rate limit)', async () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        const cleanup = vi.fn();
+        const kernel = createKernel(makeTestConfig(), { onStop: [cleanup] });
+
+        await kernel.start();
+        expect(cleanup).not.toHaveBeenCalled();
+        await kernel.stop();
+
+        expect(cleanup).toHaveBeenCalledOnce();
+    });
+
     it('stop() sans start() ne fait rien', async () => {
         await expect(createKernel(makeTestConfig()).stop()).resolves.toBeUndefined();
+    });
+});
+
+describe('kernel — adresse IP du client (ctx.ip)', () => {
+    // démarre un serveur avec la config donnée, envoie une requête et renvoie le ctx.ip vu par un middleware
+    const ipSeenBy = async (trustProxy: boolean, headers: Record<string, string>): Promise<string> => {
+        let seenIp = '';
+        const spy: MiddlewareFn = async (ctx, next) => {
+            seenIp = ctx.ip;
+            await next();
+        };
+        const server = http.createServer(createRequestHandler(makeTestConfig({ trustProxy }), [spy]));
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+        const address = server.address();
+        const port = typeof address === 'object' && address !== null ? address.port : 0;
+
+        await fetch(`http://127.0.0.1:${port}/`, { headers });
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+        return seenIp;
+    };
+
+    it('par défaut, ignore X-Forwarded-For : un client ne peut pas choisir son IP', async () => {
+        expect(await ipSeenBy(false, { 'x-forwarded-for': '1.2.3.4' })).toBe('127.0.0.1');
+    });
+
+    it('avec trustProxy, lit la dernière valeur de X-Forwarded-For', async () => {
+        expect(await ipSeenBy(true, { 'x-forwarded-for': '1.2.3.4, 82.10.1.1' })).toBe('82.10.1.1');
     });
 });

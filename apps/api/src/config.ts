@@ -67,4 +67,5 @@ export const config: AppConfig = {
     rateLimitWindowMs: readNumber("RATE_LIMIT_WINDOW_MS", 60000),
     defaultApiVersion: readString("DEFAULT_API_VERSION", "v1"),
     loggerEnabled: readBoolean("LOGGER_ENABLED", true),
+    trustProxy: readBoolean("TRUST_PROXY", false), // false par défaut : l'option sûre (on ne croit pas X-Forwarded-For)
 }

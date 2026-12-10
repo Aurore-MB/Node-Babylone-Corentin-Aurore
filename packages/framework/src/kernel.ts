@@ -3,11 +3,13 @@ import http from 'node:http';
 import { Router } from './router.ts';
 import { verifyConfig } from './validate-config.ts';
 import { compose } from './middleware/compose.ts';
+import { getClientIp } from './client-ip.ts';
 
 const SHUTDOWN_TIMEOUT = 8000; // en millisecondes
 
 export interface KernelOptions {
     readonly middlewares?: readonly MiddlewareFn[];
+    readonly onStop?: readonly (() => void)[]; // fonctions de nettoyage appelées par stop(), après la fermeture du serveur (ex : limiter.close)
 }
 
 // La fonction le renvoie rien car elle agit direct sur la response
@@ -47,7 +49,7 @@ const createContext = (req: http.IncomingMessage, res: http.ServerResponse, conf
         apiVersion: config.defaultApiVersion,  // provisoire : remplacé par la version de la route trouvée
         config: config,
         db: {},  // TODO : base de données
-        ip: req.socket.remoteAddress ?? "unknownIpAddress",
+        ip: getClientIp(req.socket.remoteAddress, req.headers["x-forwarded-for"], config.trustProxy), // la vraie IP du client, même derrière Traefik
         rawReq: req,
         rawRes: res,
     };
@@ -178,19 +180,25 @@ export const createKernel = (config: AppConfig, options: KernelOptions = {}): Ke
         }*/
 
 
-        // TODO : nettoyer les minuteurs des middlewares (rate limit)
-
-        await new Promise<void>((resolve, reject) => {
-            currentServer.close((err) => {
-                clearTimeout(forceCloseTimer);
-                if (err) {
-                    reject(err);
-                    return;
-                }
-                resolve();
-                console.log("Server shutdown");
+        try {
+            await new Promise<void>((resolve, reject) => {
+                currentServer.close((err) => {
+                    clearTimeout(forceCloseTimer);
+                    if (err) {
+                        reject(err);
+                        return;
+                    }
+                    resolve();
+                    console.log("Server shutdown");
+                });
             });
-        });
+        }
+        finally {
+            // nettoyage des middlewares (ex : minuteurs du rate limit), APRÈS la fermeture :
+            // les requêtes en cours ont fini, plus aucune ne peut recréer de minuteur.
+            // finally : on nettoie même si la fermeture du serveur a échoué.
+            options.onStop?.forEach((cleanup) => { cleanup(); });
+        }
     };
 
     const onSignal = async (signal: NodeJS.Signals): Promise<void> => {

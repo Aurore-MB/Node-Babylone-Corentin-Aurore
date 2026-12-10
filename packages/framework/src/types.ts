@@ -51,6 +51,7 @@ export interface AppConfig {
     readonly rateLimitWindowMs: number;
     readonly defaultApiVersion: string;
     readonly loggerEnabled: boolean; // active ou désactive le middleware de journalisation
+    readonly trustProxy: boolean; // true seulement derrière un reverse-proxy de confiance : l'IP du client est alors lue dans X-Forwarded-For
 }
 
 // TODO: définir les méthodes de la base de données (ex: table, transaction, etc.)
