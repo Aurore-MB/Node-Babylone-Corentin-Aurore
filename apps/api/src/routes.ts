@@ -8,8 +8,8 @@ const healthRoute: Controller = () => {
 
 Router.get("/health", healthRoute, {version: false});
 
-Router.post("/journeys/{journeyId}/steps", addStep, {name: "steps.add"});
-Router.patch("/journeys/{journeyId}/steps/{stepId}/position", moveStep, {name: "steps.move"});
+Router.post("/journeys/{journeyId}/steps", addStep).name("steps.add");
+Router.patch("/journeys/{journeyId}/steps/{stepId}/position", moveStep).name("steps.move");
 
 const pingV1: Controller = (context) => {
     return { status: 200, body: { pong: true, version: context.apiVersion }, headers: {}, format: "json" };
