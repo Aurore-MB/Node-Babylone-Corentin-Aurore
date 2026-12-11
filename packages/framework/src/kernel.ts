@@ -4,6 +4,9 @@ import { Router } from './router.ts';
 import { verifyConfig } from './validate-config.ts';
 import { compose } from './middleware/compose.ts';
 import { getClientIp } from './client-ip.ts';
+import { serialize } from './serialize.ts';
+import { lowerCaseHeaders } from './headers.ts';
+import { pipeline } from 'node:stream/promises';
 
 const SHUTDOWN_TIMEOUT = 8000; // en millisecondes
 
@@ -12,18 +15,33 @@ export interface KernelOptions {
     readonly onStop?: readonly (() => void)[]; // fonctions de nettoyage appelées par stop(), après la fermeture du serveur (ex : limiter.close)
 }
 
-// La fonction le renvoie rien car elle agit direct sur la response
-const sendJSON = (res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void => {
+// Si le body est déjà des octets (Buffer), on l'envoie tel quel. Sinon, on le sérialise selon format. 
+// Si le body est un stream → pipeline(body, res), sans content-length
+// C'est le SEUL endroit qui écrit la réponse sur le réseau.
+const sendResponse = async (res: http.ServerResponse, response: Response): Promise<void> => {
     if (res.headersSent) { // SI la réponse est déjà partie, on sort
         return;
     }
-    const bodyInJSON = JSON.stringify(body);
-    const bodyLength = Buffer.byteLength(bodyInJSON); // pas .lenght directement car certains caractères font + de 1 octet et ça lenght ne le voit pas. la réponse serait alors coupée. 
-    res.writeHead(status, { "content-length": bodyLength, "content-type": "application/json", ...headers });
-    res.end(bodyInJSON); // envoyer le body
+    const payload = serialize(response); // objet → octets ; un Buffer ou un stream est rendu tel quel (pas de 2e sérialisation)
+    // en-têtes en minuscules : un "Content-Type" du contrôleur remplace bien notre "content-type" au lieu de s'y ajouter
+    const headers = { "content-type": payload.contentType, ...lowerCaseHeaders(response.headers) };
+
+    if (payload.kind === "stream") {
+        // taille inconnue : pas de content-length calculé, Node envoie en "Transfer-Encoding: chunked".
+        // pipeline lit le flux morceau par morceau (jamais tout en mémoire) et propage ses erreurs.
+        // Si le flux plante en cours de route, les en-têtes sont déjà partis : impossible d'envoyer un 500,
+        // pipeline coupe alors la connexion (le client voit une réponse incomplète, pas une fausse réussite).
+        res.writeHead(response.status, headers);
+        await pipeline(payload.data, res);
+        return;
+    }
+
+    // payload.data.length = nombre d'OCTETS (compressés s'il y a eu compression), donc la taille réelle envoyée
+    res.writeHead(response.status, { ...headers, "content-length": payload.data.length });
+    res.end(payload.data);
 };
 
-// fabrique une Response au format d'erreur unique (évite de répéter le même objet 4 fois)
+// fabrique une Response au format d'erreur unique
 const errorResponse = (status: number, code: string, message: string, headers: Record<string, string> = {}): Response => {
     const body: ApiErrorResponse = { error: { status, message, code } };
     return { status, body, headers, format: "json" };
@@ -102,14 +120,14 @@ export const createRequestHandler = (config: AppConfig, globalMiddlewares: reado
             // Si personne n'a produit de réponse (un middleware n'a ni répondu ni appelé next),
             // c'est un bug du serveur : 500.
             const response = ctx.response ?? errorResponse(500, "INTERNAL_ERROR", "Internal Server Error");
-            sendJSON(res, response.status, response.body, response.headers);
+            await sendResponse(res, response);
         }
         catch (error: unknown) {
             // dernier filet. Plus tard, l'errorHandler (middleware) gérera les erreurs
             // normales ; on n'arrivera ici que si un middleware placé AVANT lui plante.
             console.error(error);
             const response = errorResponse(500, "INTERNAL_ERROR", "Internal Server Error");
-            sendJSON(res, response.status, response.body, response.headers);
+            await sendResponse(res, response);
         }
     };
 };

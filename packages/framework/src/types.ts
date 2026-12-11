@@ -50,8 +50,10 @@ export interface AppConfig {
     readonly rateLimitMax: number;
     readonly rateLimitWindowMs: number;
     readonly defaultApiVersion: string;
-    readonly loggerEnabled: boolean; // active ou désactive le middleware de journalisation
+    readonly loggerEnabled: boolean; 
     readonly trustProxy: boolean; // true seulement derrière un reverse-proxy de confiance : l'IP du client est alors lue dans X-Forwarded-For
+    readonly compressionEnabled: boolean; 
+    readonly compressionThreshold: number; // taille minimale (en octets) à partir de laquelle on compresse : en dessous, l'en-tête gzip coûterait plus qu'il ne fait gagner
 }
 
 // TODO: définir les méthodes de la base de données (ex: table, transaction, etc.)
@@ -71,6 +73,15 @@ export interface Response {
 }
 
 export type ResponseSerializer = (body: unknown) => string | Buffer | NodeJS.ReadableStream;
+
+/**
+ * Un format de réponse (json, text, html, xml...) : le Content-Type à annoncer,
+ * et la fonction qui transforme le body (objet JS) en octets transmissibles.
+ */
+export interface ResponseFormat {
+    readonly contentType: string;
+    readonly serialize: ResponseSerializer;
+}
 
 /**
  * fonctions partagées par les middlewares et les contrôleurs pour construire la réponse HTTP

@@ -5,11 +5,15 @@ export type { RateLimiter } from './middleware/rate-limit.ts';
 export type { ErrorHandlerOptions } from './middleware/error-handler.ts';
 export type { HttpErrorOptions } from './errors.ts';
 export type { ValidationIssue, ValidationResult, ObjectShape, ObjectOutput, InferSchema, EnumValue } from './validation/index.ts';
+export type { ResponseFormat, ResponseSerializer } from './types.ts';
+export type { Encoding } from './middleware/compression.ts';
 
 export { compose } from './middleware/compose.ts';
 export { logger } from './middleware/logger.ts';
 export { rateLimit } from './middleware/rate-limit.ts';
 export { errorHandler } from './middleware/error-handler.ts';
+export { compression } from './middleware/compression.ts';
+export { serialize, registerFormat, resetFormats } from './serialize.ts';
 export { HttpError } from './errors.ts';
 export { v, Schema, ValidationError } from './validation/index.ts';
 
