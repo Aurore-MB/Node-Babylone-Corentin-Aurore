@@ -5,11 +5,13 @@ export interface ValidationIssue {
 }
 
 export type ValidationResult<T> =
-    | {
-        readonly success: true;
-        readonly data: T;
-    }
-    |{
-        readonly success: false;
-        readonly errors: readonly ValidationIssue[];
-    };
+    | { readonly success: true; readonly data: T }
+    | { readonly success: false; readonly errors: readonly ValidationIssue[] };
+
+export function success<T>(data: T): ValidationResult<T> {
+    return { success: true, data };
+}
+
+export function failure<T>(errors: readonly ValidationIssue[]): ValidationResult<T> {
+    return { success: false, errors };
+}
