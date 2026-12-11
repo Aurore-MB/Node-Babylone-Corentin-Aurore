@@ -1,28 +1,13 @@
 import { Schema } from "./schema.ts";
+import { failure, success } from "./types.ts";
 import type { ValidationResult } from "./types.ts";
 
 export class BooleanSchema extends Schema<boolean> {
-
-    validate(
-        value: unknown,
-        field: string
-    ): ValidationResult<boolean> {
-
+    validate(value: unknown, field: string): ValidationResult<boolean> {
         if (typeof value !== "boolean") {
-            return {
-                success: false,
-                errors: [{
-                    field,
-                    message: "Expected a boolean",
-                    code: "INVALID_TYPE"
-                }]
-            };
+            return failure([{ field, message: "Expected a boolean", code: "INVALID_TYPE" }]);
         }
-
-        return {
-            success: true,
-            data: value
-        };
+        return success(value);
     }
 }
 

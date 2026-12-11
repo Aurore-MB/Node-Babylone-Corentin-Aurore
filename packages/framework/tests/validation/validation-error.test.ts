@@ -1,17 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { HttpError } from "../../src/errors.ts";
 import { ValidationError } from "../../src/validation/validation-error.ts";
 
 describe("ValidationError", () => {
     it("should create a validation error with status 422", () => {
-        const errors = [
-            {
-                field: "title",
-                message: "Expected a string",
-                code: "INVALID_TYPE"
-            }
-        ];
-
+        const errors = [{ field: "title", message: "Expected a string", code: "INVALID_TYPE" }];
         const error = new ValidationError(errors);
 
         expect(error.status).toBe(422);
