@@ -11,6 +11,7 @@ export type { DatabaseOptions, DatabaseRow, QueryExecutionResult, CompiledQuery,
 export type { ComparisonOperator, SortDirection, FullTextLanguage } from './database/index.ts';
 export type { ResponseFormat, ResponseSerializer } from './types.ts';
 export type { Encoding } from './middleware/compression.ts';
+export type { Upload, UploadedFile } from './storage/upload.ts';
 
 export { compose } from './middleware/compose.ts';
 export { logger } from './middleware/logger.ts';
@@ -24,6 +25,9 @@ export { serialize, registerFormat, resetFormats } from './serialize.ts';
 export { HttpError } from './errors.ts';
 export { v, Schema, ValidationError } from './validation/index.ts';
 export { DatabaseClient } from './database/index.ts';
+export { parseUpload, saveFile, deleteFile } from './storage/upload.ts';
+export { serveFile } from './storage/static-serve.ts';
+export { safePath } from './storage/safe-path.ts';
 
 export { Router } from './router.ts';
 

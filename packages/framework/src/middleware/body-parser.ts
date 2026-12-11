@@ -10,7 +10,7 @@ const single = (value: string | string[] | undefined): string | undefined => {
 };
 
 // lit le flux ; rejette en 413 dès que la limite est dépassée
-const readBody = (req: IncomingMessage, limit: number): Promise<Buffer> =>
+export const readBody = (req: IncomingMessage, limit: number): Promise<Buffer> =>
     new Promise((resolve, reject) => {
         const chunks: Buffer[] = [];
         let size = 0;
