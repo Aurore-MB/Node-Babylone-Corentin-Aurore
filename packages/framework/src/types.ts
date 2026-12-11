@@ -199,3 +199,7 @@ export interface Target {
     path: string;
     version: string | undefined;
 }
+
+export interface RouteHandle {
+    name: (name: string) => RouteHandle
+}
