@@ -1,5 +1,5 @@
 import { config } from "./config.ts";
-import { compression, cors, createKernel, errorHandler, logger, rateLimit, securityHeaders } from "@node-project/framework";
+import { bodyParser, compression, cors, createKernel, errorHandler, logger, rateLimit, securityHeaders } from "@node-project/framework";
 
 import "./routes.ts"; // un import juste pour éxécuter routes.ts une fois
 
@@ -15,6 +15,7 @@ export const kernel = createKernel(config, {
     errorHandler(), // format unique (500 générique si erreur interne)
     limiter.middleware, // limite par IP (RATE_LIMIT_MAX requêtes par RATE_LIMIT_WINDOW_MS)
     compression(), // config la taille minimale de compression (COMPRESSION_ENABLED, COMPRESSION_THRESHOLD)
+    bodyParser(), // corps JSON → ctx.body, limité à MAX_BODY_SIZE
   ],
   onStop: [limiter.close], // annule les minuteurs du rate limit à l'arrêt
 });

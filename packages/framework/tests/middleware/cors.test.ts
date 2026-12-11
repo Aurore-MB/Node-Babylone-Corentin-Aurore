@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { cors } from '../src/middleware/cors.ts';
-import { errorHandler } from '../src/middleware/error-handler.ts';
-import { compose } from '../src/middleware/compose.ts';
-import { HttpError } from '../src/errors.ts';
-import type { Context, Response } from '../src/types.ts';
-import { makeFakeCtx, makeTestConfig } from './helpers/fake-context.ts';
+import { cors } from '../../src/middleware/cors.ts';
+import { errorHandler } from '../../src/middleware/error-handler.ts';
+import { compose } from '../../src/middleware/compose.ts';
+import { HttpError } from '../../src/errors.ts';
+import type { Context, Response } from '../../src/types.ts';
+import { makeFakeCtx, makeTestConfig } from '../helpers/fake-context.ts';
 
 const ORIGIN = 'http://localhost:5173';
 const config = makeTestConfig({ corsEnabled: true, corsOrigins: [ORIGIN] });

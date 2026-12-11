@@ -77,6 +77,11 @@ export const verifyConfig = (config: AppConfig): string[] => {
         configProblems.push("'maxUploadSize' must be a positive integer");
     }
 
+    // MAXBODYSIZE DOIT ETRE UN ENTIER POSITIF
+    if (!Number.isInteger(config.maxBodySize) || config.maxBodySize <= 0) {
+        configProblems.push("'maxBodySize' must be a positive integer");
+    }
+
     // ALLOWEDMIMETYPES NE PEUT PAS ETRE VIDE
     if (config.allowedMimeTypes.length === 0) {
         configProblems.push("'allowedMimeTypes' cannot be empty")

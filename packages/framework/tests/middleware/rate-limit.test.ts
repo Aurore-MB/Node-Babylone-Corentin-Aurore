@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { rateLimit, type RateLimiter } from '../src/middleware/rate-limit.ts';
-import { compose } from '../src/middleware/compose.ts';
-import type { Context } from '../src/types.ts';
-import { makeFakeCtx, makeTestConfig } from './helpers/fake-context.ts';
+import { rateLimit, type RateLimiter } from '../../src/middleware/rate-limit.ts';
+import { compose } from '../../src/middleware/compose.ts';
+import type { Context } from '../../src/types.ts';
+import { makeFakeCtx, makeTestConfig } from '../helpers/fake-context.ts';
 
 // les limiteurs créés dans un test, nettoyés après chaque test (isolation)
 const created: RateLimiter[] = [];

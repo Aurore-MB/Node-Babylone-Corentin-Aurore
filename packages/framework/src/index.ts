@@ -15,6 +15,7 @@ export { errorHandler } from './middleware/error-handler.ts';
 export { compression } from './middleware/compression.ts';
 export { securityHeaders } from './middleware/security-headers.ts';
 export { cors } from './middleware/cors.ts';
+export { bodyParser } from './middleware/body-parser.ts';
 export { serialize, registerFormat, resetFormats } from './serialize.ts';
 export { HttpError } from './errors.ts';
 export { v, Schema, ValidationError } from './validation/index.ts';

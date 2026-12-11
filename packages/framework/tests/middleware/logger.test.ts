@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { logger, formatLogLine } from '../src/middleware/logger.ts';
-import { compose } from '../src/middleware/compose.ts';
-import type { MiddlewareFn, Response } from '../src/types.ts';
-import { makeFakeCtx, makeTestConfig } from './helpers/fake-context.ts';
+import { logger, formatLogLine } from '../../src/middleware/logger.ts';
+import { compose } from '../../src/middleware/compose.ts';
+import type { MiddlewareFn, Response } from '../../src/types.ts';
+import { makeFakeCtx, makeTestConfig } from '../helpers/fake-context.ts';
 
 const ok: Response = { status: 200, body: {}, headers: {}, format: 'json' };
 

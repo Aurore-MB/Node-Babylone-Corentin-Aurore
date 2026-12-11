@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { errorHandler } from '../src/middleware/error-handler.ts';
-import { HttpError } from '../src/errors.ts';
-import { compose } from '../src/middleware/compose.ts';
-import type { MiddlewareFn, Response } from '../src/types.ts';
-import { makeFakeCtx } from './helpers/fake-context.ts';
+import { errorHandler } from '../../src/middleware/error-handler.ts';
+import { HttpError } from '../../src/errors.ts';
+import { compose } from '../../src/middleware/compose.ts';
+import type { MiddlewareFn, Response } from '../../src/types.ts';
+import { makeFakeCtx } from '../helpers/fake-context.ts';
 
 const ok: Response = { status: 200, body: { ok: true }, headers: {}, format: 'json' };
 
