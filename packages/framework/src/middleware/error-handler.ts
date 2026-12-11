@@ -6,7 +6,7 @@ export interface ErrorHandlerOptions {
 }
 
 // une HttpError (erreur voulue) devient une réponse au format d'erreur unique grace à ApiErrorResponse
-const fromHttpError = (error: HttpError): Response => {
+export const fromHttpError = (error: HttpError): Response => {
     const body: ApiErrorResponse = {
         error: {
             status: error.status,
