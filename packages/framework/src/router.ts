@@ -85,6 +85,20 @@ const checkName = (registry: Registry, key: string, method: HttpMethod, path: st
 }
 
 
+const makeHandle = (entry: Entry, registry: Registry, key: string, method: HttpMethod, path: string, namePrefix: string): RouteHandle => {
+    const handle: RouteHandle = {
+        name: (name) => {
+            if (entry.name !== undefined) { // si il y a déjà une route
+                throw new Error (`Route is already named : "${entry.name}"`);
+            }
+            const finalName = checkName(registry, key, method, path, namePrefix, name);
+            entry.name = finalName;
+            rememberName(registry, finalName);
+            return handle;
+        },
+    };
+    return handle
+}
 
 
 
