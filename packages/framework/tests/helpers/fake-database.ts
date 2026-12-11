@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import { QueryBuilder } from "../../src/database/query-builder.ts";
-import type { DatabaseRow } from "../../src/database/types.ts";
+import type { DatabaseRow } from "../../src/database/sql.ts";
 
 export function fakeConnection(rows: DatabaseRow[] = [], command: string = "SELECT") {
     return { query: vi.fn().mockResolvedValue({ rows, rowCount: rows.length, command }) };
