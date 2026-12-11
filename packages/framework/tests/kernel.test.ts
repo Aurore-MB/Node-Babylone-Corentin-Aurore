@@ -4,7 +4,16 @@ import { createKernel, createRequestHandler } from '../src/kernel.ts';
 import { Router } from '../src/router.ts';
 import { logger } from '../src/middleware/logger.ts';
 import type { MiddlewareFn } from '../src/types.ts';
-import { makeTestConfig } from './helpers/fake-context.ts';
+import { fakeDb, makeTestConfig } from './helpers/fake-context.ts';
+
+const database = vi.hoisted(() => ({ connect: vi.fn(), close: vi.fn() }));
+
+vi.mock('../src/database/client.ts', () => ({
+    DatabaseClient: class {
+        connect = database.connect;
+        close = database.close;
+    },
+}));
 
 /**
  * Démarre un vrai serveur HTTP sur un port libre avec le handler du kernel,
@@ -12,8 +21,8 @@ import { makeTestConfig } from './helpers/fake-context.ts';
  */
 const startTestServer = async (middlewares?: readonly MiddlewareFn[]) => {
     const handler = middlewares === undefined
-        ? createRequestHandler(makeTestConfig())
-        : createRequestHandler(makeTestConfig(), middlewares);
+        ? createRequestHandler(makeTestConfig(), fakeDb)
+        : createRequestHandler(makeTestConfig(), fakeDb, middlewares);
     const server = http.createServer(handler);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
@@ -26,6 +35,8 @@ const startTestServer = async (middlewares?: readonly MiddlewareFn[]) => {
 
 beforeEach(() => {
     Router.clear(); // le registre est global : on le vide avant chaque test
+    database.connect.mockReset();
+    database.close.mockReset();
 });
 
 afterEach(() => {
@@ -147,6 +158,16 @@ describe('kernel — chaîne de middlewares', () => {
         await app.close();
 
         expect(await res.json()).toEqual({ id: '42' });
+    });
+
+    it('donne la base de données au contrôleur dans ctx.db', async () => {
+        Router.get('/db', (ctx) => ({ status: 200, body: { sameDb: ctx.db === fakeDb }, headers: {}, format: 'json' }));
+        const app = await startTestServer();
+
+        const res = await fetch(`${app.url}/v1/db`);
+        await app.close();
+
+        expect(await res.json()).toEqual({ sameDb: true });
     });
 
     it('404 : passe AUSSI par les middlewares globaux', async () => {
@@ -330,6 +351,28 @@ describe('kernel — démarrage et arrêt', () => {
     it('stop() sans start() ne fait rien', async () => {
         await expect(createKernel(makeTestConfig()).stop()).resolves.toBeUndefined();
     });
+
+    it('start() ouvre la base de données et stop() la ferme', async () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        const kernel = createKernel(makeTestConfig());
+
+        await kernel.start();
+        expect(database.connect).toHaveBeenCalledOnce();
+        expect(database.close).not.toHaveBeenCalled();
+        await kernel.stop();
+
+        expect(database.close).toHaveBeenCalledOnce();
+    });
+
+    it('refuse de démarrer si la base de données est injoignable', async () => {
+        database.connect.mockRejectedValue(new Error('connection refused'));
+        const kernel = createKernel(makeTestConfig());
+
+        await expect(kernel.start()).rejects.toThrow('connection refused');
+        await kernel.stop();
+
+        expect(database.close).not.toHaveBeenCalled();
+    });
 });
 
 describe('kernel — adresse IP du client (ctx.ip)', () => {
@@ -340,7 +383,7 @@ describe('kernel — adresse IP du client (ctx.ip)', () => {
             seenIp = ctx.ip;
             await next();
         };
-        const server = http.createServer(createRequestHandler(makeTestConfig({ trustProxy }), [spy]));
+        const server = http.createServer(createRequestHandler(makeTestConfig({ trustProxy }), fakeDb, [spy]));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         const address = server.address();
         const port = typeof address === 'object' && address !== null ? address.port : 0;

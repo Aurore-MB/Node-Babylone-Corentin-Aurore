@@ -1,9 +1,10 @@
-import type { AppConfig, ApiErrorResponse, Context, MiddlewareFn, Response } from './types.ts';
+import type { AppConfig, ApiErrorResponse, Context, DatabaseAccess, MiddlewareFn, Response } from './types.ts';
 import http from 'node:http';
 import { Router } from './router.ts';
 import { verifyConfig } from './validate-config.ts';
 import { compose } from './middleware/compose.ts';
 import { getClientIp } from './client-ip.ts';
+import { DatabaseClient } from './database/client.ts';
 
 const SHUTDOWN_TIMEOUT = 8000; // en millisecondes
 
@@ -36,7 +37,7 @@ const errorResponse = (status: number, code: string, message: string, headers: R
  * routeName ne sont pas readonly dans Context : on les complète dans le MÊME objet, pour que les
  * middlewares globaux (ex : le logger...) voient ces valeurs.
  */
-const createContext = (req: http.IncomingMessage, res: http.ServerResponse, config: AppConfig): Context => {
+const createContext = (req: http.IncomingMessage, res: http.ServerResponse, config: AppConfig, db: DatabaseAccess): Context => {
     const parsedURL = new URL(req.url ?? "/", "http://localhost");
     return {
         method: req.method ?? "GET",
@@ -48,7 +49,7 @@ const createContext = (req: http.IncomingMessage, res: http.ServerResponse, conf
         body: undefined,  // TODO : body parser
         apiVersion: config.defaultApiVersion,  // provisoire : remplacé par la version de la route trouvée
         config: config,
-        db: {},  // TODO : base de données
+        db,
         ip: getClientIp(req.socket.remoteAddress, req.headers["x-forwarded-for"], config.trustProxy), // la vraie IP du client, même derrière Traefik
         rawReq: req,
         rawRes: res,
@@ -88,13 +89,13 @@ const routeRequest = async (ctx: Context): Promise<void> => {
  * La fonction appelée à chaque requête HTTP. Séparée de createKernel pour pouvoir
  * la tester avec un vrai serveur HTTP sans démarrer tout le kernel.
  */
-export const createRequestHandler = (config: AppConfig, globalMiddlewares: readonly MiddlewareFn[] = []) => {
+export const createRequestHandler = (config: AppConfig, db: DatabaseAccess, globalMiddlewares: readonly MiddlewareFn[] = []) => {
     // la chaîne est assemblée UNE fois, au démarrage, puis réutilisée pour chaque requête
     const runChain = compose(globalMiddlewares, routeRequest);
 
     return async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
         try {
-            const ctx = createContext(req, res, config);
+            const ctx = createContext(req, res, config, db);
 
             await runChain(ctx);
 
@@ -123,6 +124,7 @@ export interface Kernel {
 // pour pouvoir tester le kernel avec un vrai serveur HTTP sans démarrer tout le kernel.
 export const createKernel = (config: AppConfig, options: KernelOptions = {}): Kernel => {
     let server: http.Server | undefined; // variable qui va stocker le serveur (accessible par le startServ mais aussi le stopServ)
+    let db: DatabaseClient | undefined;
 
     const startServ = async () => {
         const configErrors = verifyConfig(config); // on récupère la liste des problèmes de configuration repérés par verifyConfig
@@ -130,9 +132,10 @@ export const createKernel = (config: AppConfig, options: KernelOptions = {}): Ke
             throw new Error(`Invalid configuration:\n- ${configErrors.join("\n- ")}`);
         }
 
-        // TODO : Ouvrir la BDD ici (2.1 du sujet le demande)
+        db = new DatabaseClient({ connectionString: config.databaseUrl });
+        await db.connect();
 
-        server = http.createServer(createRequestHandler(config, options.middlewares));
+        server = http.createServer(createRequestHandler(config, db, options.middlewares));
 
         await new Promise<void>((resolve, reject) => {
             server?.once('error', (error) => {
@@ -150,7 +153,7 @@ export const createKernel = (config: AppConfig, options: KernelOptions = {}): Ke
     };
 
     const stopServ = async () => {
-        if (server === undefined) {
+        if (server === undefined || db === undefined) {
             return;
         }
 
@@ -158,27 +161,18 @@ export const createKernel = (config: AppConfig, options: KernelOptions = {}): Ke
         process.off("SIGINT", onSignal);
 
         const currentServer = server;
+        const currentDb = db;
 
         // on met le server à undefined, 
         // comme ça si il y a deux appels simultanés à close, 
         // le premier fonctionne et le deuxieme passe dans le if undefined
         server = undefined;
+        db = undefined;
 
         const forceCloseTimer = setTimeout(() => {
             console.warn("timeout : force close");
             currentServer.closeAllConnections();
         }, SHUTDOWN_TIMEOUT);
-
-        /*try {
-
-        }
-        catch {
-
-        }
-        finally {
-            // TODO : Fermer la BDD ici (2.12 du sujet le demande)
-        }*/
-
 
         try {
             await new Promise<void>((resolve, reject) => {
@@ -198,6 +192,7 @@ export const createKernel = (config: AppConfig, options: KernelOptions = {}): Ke
             // les requêtes en cours ont fini, plus aucune ne peut recréer de minuteur.
             // finally : on nettoie même si la fermeture du serveur a échoué.
             options.onStop?.forEach((cleanup) => { cleanup(); });
+            await currentDb.close();
         }
     };
 

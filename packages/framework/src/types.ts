@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { DatabaseClient } from './database/client.ts';
 
 /**
  * Contexte reçu par un contrôleur et un middleware 
@@ -23,7 +24,7 @@ export interface Context {
     };
 
     readonly config: AppConfig;
-    readonly db: DatabaseClient;
+    readonly db: DatabaseAccess;
     readonly ip: string;
 
     // Réponse en cours de construction (utile pour les middlewares au retour)
@@ -54,11 +55,7 @@ export interface AppConfig {
     readonly trustProxy: boolean; // true seulement derrière un reverse-proxy de confiance : l'IP du client est alors lue dans X-Forwarded-For
 }
 
-// TODO: définir les méthodes de la base de données (ex: table, transaction, etc.)
-export interface DatabaseClient {
-    // table<T extends Record<string, unknown>>(tableName: string): QueryBuilder<T>;
-    // transaction<T>(callback: (trx: DatabaseClient) => Promise<T>): Promise<T>;
-}
+export type DatabaseAccess = Pick<DatabaseClient, 'table' | 'transaction'>;
 
 /**
  * réponse qu'un contrôleur renvoie : un statut et un corps.

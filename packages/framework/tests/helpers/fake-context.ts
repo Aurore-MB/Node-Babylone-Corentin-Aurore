@@ -1,7 +1,7 @@
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import type { AppConfig, Context } from '../../src/types.ts';
+import type { AppConfig, Context, DatabaseAccess } from '../../src/types.ts';
 
 /**
  * Configuration valide pour les tests.
@@ -28,6 +28,11 @@ export const makeTestConfig = (overrides: Partial<AppConfig> = {}): AppConfig =>
     ...overrides,
 });
 
+export const fakeDb: DatabaseAccess = {
+    table: () => { throw new Error('No database in fake context'); },
+    transaction: async () => { throw new Error('No database in fake context'); },
+};
+
 /**
  * Faux contexte complet, sans serveur et sans conversion forcée (`as Context`).
  * Chaque test peut remplacer les champs qui l'intéressent : makeFakeCtx({ method: 'POST' }).
@@ -47,7 +52,7 @@ export const makeFakeCtx = (overrides: Partial<Context> = {}): Context => {
         body: undefined,
         apiVersion: 'v1',
         config: makeTestConfig(),
-        db: {},
+        db: fakeDb,
         ip: '127.0.0.1',
         rawReq,
         rawRes,
