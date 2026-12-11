@@ -1,10 +1,14 @@
-// Point d'entrée public du framework : on export ici ce que l'API pourra importer.
-export type { AppConfig, Context, Controller, Response, RouteOptions, GroupOptions, MiddlewareFn, NextFunction } from './types.ts';
+
+export type { AppConfig, Context, Controller, Response, RouteOptions, GroupOptions, MiddlewareFn, NextFunction, DatabaseAccess } from './types.ts';
+export type { Kernel, KernelOptions } from './kernel.ts';
 export type { LoggerOptions } from './middleware/logger.ts';
 export type { RateLimiter } from './middleware/rate-limit.ts';
 export type { ErrorHandlerOptions } from './middleware/error-handler.ts';
 export type { HttpErrorOptions } from './errors.ts';
 export type { ValidationIssue, ValidationResult, ObjectShape, ObjectOutput, InferSchema, EnumValue } from './validation/index.ts';
+export type { QueryBuilder, InsertBuilder, UpdateBuilder, DeleteBuilder, TransactionContext } from './database/index.ts';
+export type { DatabaseOptions, DatabaseRow, QueryExecutionResult, CompiledQuery, SqlValue, InsertRow, UpdateData } from './database/index.ts';
+export type { ComparisonOperator, SortDirection, FullTextLanguage } from './database/index.ts';
 export type { ResponseFormat, ResponseSerializer } from './types.ts';
 export type { Encoding } from './middleware/compression.ts';
 
@@ -19,6 +23,7 @@ export { bodyParser } from './middleware/body-parser.ts';
 export { serialize, registerFormat, resetFormats } from './serialize.ts';
 export { HttpError } from './errors.ts';
 export { v, Schema, ValidationError } from './validation/index.ts';
+export { DatabaseClient } from './database/index.ts';
 
 export { Router } from './router.ts';
 

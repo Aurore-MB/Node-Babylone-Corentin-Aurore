@@ -6,7 +6,7 @@ import { v, Router, errorHandler } from "@node-project/framework";
 
 import { createRequestHandler } from "../../src/kernel.ts";
 
-import { makeTestConfig } from "../helpers/fake-context.ts";
+import { fakeDb, makeTestConfig } from "../helpers/fake-context.ts";
 
 const journeySchema = v.object({
     title: v.string().min(3),
@@ -33,7 +33,7 @@ async function sendRequest(input: unknown) {
     });
 
     const server = http.createServer(
-        createRequestHandler(makeTestConfig(), [
+        createRequestHandler(makeTestConfig(), fakeDb, [
             errorHandler(),
 
             async (ctx, next) => {

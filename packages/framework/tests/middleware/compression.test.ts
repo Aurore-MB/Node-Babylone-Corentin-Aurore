@@ -8,7 +8,7 @@ import { Router } from '../../src/router.ts';
 import { verifyConfig } from '../../src/validate-config.ts';
 import { getHeader } from '../../src/headers.ts';
 import type { AppConfig, Context, MiddlewareFn, Response } from '../../src/types.ts';
-import { makeFakeCtx, makeTestConfig } from '../helpers/fake-context.ts';
+import { fakeDb, makeFakeCtx, makeTestConfig } from '../helpers/fake-context.ts';
 
 // JSON très répétitif (comme une vraie liste de carnets), bien au-dessus du seuil de 1024 octets
 const bigBody = { journeys: Array.from({ length: 100 }, (_, id) => ({ id, title: 'Carnet de voyage', visibility: 'public' })) };
@@ -250,7 +250,7 @@ describe('compression — de bout en bout avec le kernel (vrai serveur HTTP)', (
     });
 
     const startServer = async (middlewares: readonly MiddlewareFn[]) => {
-        const server = http.createServer(createRequestHandler(makeTestConfig(), middlewares));
+        const server = http.createServer(createRequestHandler(makeTestConfig(), fakeDb, middlewares));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         const address = server.address();
         const port = typeof address === 'object' && address !== null ? address.port : 0;

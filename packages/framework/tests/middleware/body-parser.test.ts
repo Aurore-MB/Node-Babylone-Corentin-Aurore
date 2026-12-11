@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { IncomingMessage } from 'node:http';
 import { Socket } from 'node:net';
-import { bodyParser } from '../src/middleware/body-parser.ts';
-import { HttpError } from '../src/errors.ts';
-import { verifyConfig } from '../src/validate-config.ts';
-import type { Context } from '../src/types.ts';
-import { makeFakeCtx, makeTestConfig } from './helpers/fake-context.ts';
+import { bodyParser } from '../../src/middleware/body-parser.ts';
+import { HttpError } from '../../src/errors.ts';
+import { verifyConfig } from '../../src/validate-config.ts';
+import type { Context } from '../../src/types.ts';
+import { makeFakeCtx, makeTestConfig } from '../helpers/fake-context.ts';
 
 // faux flux de requête contenant `body`
 const makeReq = (body: string): IncomingMessage => {
