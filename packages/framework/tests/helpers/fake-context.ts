@@ -18,6 +18,7 @@ export const makeTestConfig = (overrides: Partial<AppConfig> = {}): AppConfig =>
     corsOrigins: [],
     uploadDir: './uploads-test',
     maxUploadSize: 1024,
+    maxBodySize: 1024,
     allowedMimeTypes: ['image/png'],
     securityHeaders: {},
     rateLimitMax: 10,
@@ -25,6 +26,8 @@ export const makeTestConfig = (overrides: Partial<AppConfig> = {}): AppConfig =>
     defaultApiVersion: 'v1',
     loggerEnabled: true,
     trustProxy: false,
+    compressionEnabled: true,
+    compressionThreshold: 1024,
     ...overrides,
 });
 

@@ -77,6 +77,11 @@ export const verifyConfig = (config: AppConfig): string[] => {
         configProblems.push("'maxUploadSize' must be a positive integer");
     }
 
+    // MAXBODYSIZE DOIT ETRE UN ENTIER POSITIF
+    if (!Number.isInteger(config.maxBodySize) || config.maxBodySize <= 0) {
+        configProblems.push("'maxBodySize' must be a positive integer");
+    }
+
     // ALLOWEDMIMETYPES NE PEUT PAS ETRE VIDE
     if (config.allowedMimeTypes.length === 0) {
         configProblems.push("'allowedMimeTypes' cannot be empty")
@@ -113,6 +118,11 @@ export const verifyConfig = (config: AppConfig): string[] => {
     // DEFAULTAPIVERSION DOIT ETRE SOUS LA FORME v[0-9]
     if (!/^v\d+$/.test(config.defaultApiVersion)) {
         configProblems.push("'defaultApiVersion' must be in the following format : v[0-9]");
+    }
+
+    // COMPRESSIONTHRESHOLD DOIT ETRE UN ENTIER POSITIF OU NUL (0 = tout compresser)
+    if (!Number.isInteger(config.compressionThreshold) || config.compressionThreshold < 0) {
+        configProblems.push("'compressionThreshold' must be a non-negative integer");
     }
 
     return configProblems;

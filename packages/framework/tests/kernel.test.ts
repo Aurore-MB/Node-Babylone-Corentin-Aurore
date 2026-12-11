@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import http from 'node:http';
+import { Readable } from 'node:stream';
 import { createKernel, createRequestHandler } from '../src/kernel.ts';
 import { Router } from '../src/router.ts';
 import { logger } from '../src/middleware/logger.ts';
@@ -399,5 +400,74 @@ describe('kernel — adresse IP du client (ctx.ip)', () => {
 
     it('avec trustProxy, lit la dernière valeur de X-Forwarded-For', async () => {
         expect(await ipSeenBy(true, { 'x-forwarded-for': '1.2.3.4, 82.10.1.1' })).toBe('82.10.1.1');
+    });
+});
+
+describe('kernel — envoi selon la forme du body (objet, Buffer, stream)', () => {
+    it('format text : envoie la chaîne avec le bon Content-Type', async () => {
+        Router.get('/hello', () => ({ status: 200, body: 'bonjour', headers: {}, format: 'text' }));
+        const app = await startTestServer();
+
+        const res = await fetch(`${app.url}/v1/hello`);
+        const text = await res.text();
+        await app.close();
+
+        expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+        expect(text).toBe('bonjour');
+    });
+
+    it('un Buffer est envoyé tel quel (pas de JSON.stringify), avec sa taille en octets', async () => {
+        Router.get('/bytes', () => ({ status: 200, body: Buffer.from([1, 2, 3]), headers: { 'Content-Type': 'application/x-test' }, format: 'binary' }));
+        const app = await startTestServer();
+
+        const res = await fetch(`${app.url}/v1/bytes`);
+        const bytes = Buffer.from(await res.arrayBuffer());
+        await app.close();
+
+        expect([...bytes]).toEqual([1, 2, 3]);
+        expect(res.headers.get('content-length')).toBe('3');
+        expect(res.headers.get('content-type')).toBe('application/x-test'); // celui du contrôleur, sans doublon
+    });
+
+    it('un stream est envoyé morceau par morceau, sans Content-Length', async () => {
+        Router.get('/stream', () => ({ status: 200, body: Readable.from(['morceau1-', 'morceau2']), headers: {}, format: 'text' }));
+        const app = await startTestServer();
+
+        const res = await fetch(`${app.url}/v1/stream`);
+        const text = await res.text();
+        await app.close();
+
+        expect(text).toBe('morceau1-morceau2');
+        expect(res.headers.get('content-length')).toBeNull();
+        expect(res.headers.get('transfer-encoding')).toBe('chunked');
+    });
+
+    it('un stream qui plante en cours d\'envoi : connexion coupée (pas de fausse réussite) et erreur journalisée', async () => {
+        const failing = new Readable({
+            read() {
+                this.push('début');
+                this.destroy(new Error('disk read failed'));
+            },
+        });
+        Router.get('/broken', () => ({ status: 200, body: failing, headers: {}, format: 'text' }));
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const app = await startTestServer();
+
+        await expect(fetch(`${app.url}/v1/broken`).then((res) => res.text())).rejects.toThrow();
+        await app.close();
+
+        expect(errorLog).toHaveBeenCalledOnce();
+    });
+
+    it('format inconnu : 500 générique', async () => {
+        Router.get('/yaml', () => ({ status: 200, body: {}, headers: {}, format: 'yaml' }));
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const app = await startTestServer();
+
+        const res = await fetch(`${app.url}/v1/yaml`);
+        await app.close();
+
+        expect(res.status).toBe(500);
+        expect(errorLog).toHaveBeenCalledOnce();
     });
 });

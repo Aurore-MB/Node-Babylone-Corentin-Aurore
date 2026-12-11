@@ -55,6 +55,7 @@ export const config: AppConfig = {
     corsOrigins: readList("CORS_ORIGINS"), // liste vide par défaut
     uploadDir: readString("UPLOAD_DIR", "./uploads"),
     maxUploadSize: readNumber("MAX_UPLOAD_SIZE", 5 * 1024 * 1024), // 5 Mo en octets
+    maxBodySize: readNumber("MAX_BODY_SIZE", 1024 * 1024), // 1 Mo : taille max d'un corps JSON
     allowedMimeTypes: readList("ALLOWED_MIME_TYPES", ["image/jpeg", "image/png", "image/webp"]),
     // ne dépendent pas de l'environnement : écrits directement ici
     securityHeaders: {
@@ -68,4 +69,6 @@ export const config: AppConfig = {
     defaultApiVersion: readString("DEFAULT_API_VERSION", "v1"),
     loggerEnabled: readBoolean("LOGGER_ENABLED", true),
     trustProxy: readBoolean("TRUST_PROXY", false), // false par défaut : l'option sûre (on ne croit pas X-Forwarded-For)
+    compressionEnabled: readBoolean("COMPRESSION_ENABLED", true),
+    compressionThreshold: readNumber("COMPRESSION_THRESHOLD", 1024), // 1 Ko
 }

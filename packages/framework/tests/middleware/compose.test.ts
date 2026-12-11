@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { compose } from '../src/middleware/compose.ts';
-import type { MiddlewareFn } from '../src/types.ts';
-import { makeFakeCtx } from './helpers/fake-context.ts';
+import { compose } from '../../src/middleware/compose.ts';
+import type { MiddlewareFn } from '../../src/types.ts';
+import { makeFakeCtx } from '../helpers/fake-context.ts';
 
 // fabrique un middleware qui note son passage AVANT et APRÈS next() dans une trace
 const tracing = (name: string, trace: string[]): MiddlewareFn => async (_ctx, next) => {
