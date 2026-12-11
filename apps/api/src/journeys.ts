@@ -1,0 +1,64 @@
+import { v } from "@node-project/framework";
+import type { Controller } from "@node-project/framework";
+import { id } from "./steps.ts";
+import { MAX_PAGE_SIZE, findComments, findReadableJourney, readPage } from "./comments.ts";
+
+const LIST_V1 = ["journeys.id", "journeys.title", "journeys.summary", "journeys.created_at", "journey_stats.steps_count"];
+const LIST_V2 = [...LIST_V1, "journeys.author_id", "journeys.cover_path", "journey_stats.tags", "journeys.updated_at"];
+const DETAIL = [...LIST_V2, "journeys.visibility", "journey_stats.comments_count"];
+const STEPS_V1 = ["id", "title", "position"];
+const STEPS_V2 = [...STEPS_V1, "description", "photo_path", "date"];
+const SORT_COLUMNS = { date: "journeys.created_at", steps: "journey_stats.steps_count", comments: "journey_stats.comments_count" };
+
+const paramsSchema = v.object({ journeyId: id });
+const filtersSchema = v.object({
+    author: id.optional(),
+    visibility: v.enumeration(["public", "private"]).optional(),
+    search: v.string().min(1).max(100).optional(),
+    sort: v.enumeration(["date", "steps", "comments"]).default("date")
+});
+
+export const listJourneys: Controller = async (ctx) => {
+    const filters = filtersSchema.parse(Object.fromEntries(ctx.query));
+    const { limit, offset } = readPage(ctx);
+    const userId = ctx.user?.id;
+    let query = ctx.db.table("journeys").innerJoin("journey_stats", "journey_stats.journey_id", "journeys.id");
+    if (userId === undefined) {
+        query = query.where("journeys.visibility", "public");
+    } else {
+        query = query.whereGroup((group) => group.where("journeys.visibility", "public").orWhere("journeys.author_id", userId));
+    }
+    if (filters.author !== undefined) {
+        query = query.where("journeys.author_id", filters.author);
+    }
+    if (filters.visibility !== undefined) {
+        query = query.where("journeys.visibility", filters.visibility);
+    }
+    if (filters.search !== undefined) {
+        query = query.whereFullText(["journeys.title", "journeys.summary"], filters.search);
+    }
+    const total = await query.count().first();
+    if (ctx.apiVersion === "v2") {
+        query = query.innerJoin("users", "users.id", "journeys.author_id").select(...LIST_V2).selectAs("users.display_name", "author_name");
+    } else {
+        query = query.select(...LIST_V1);
+    }
+    const journeys = await query.orderBy(SORT_COLUMNS[filters.sort], "desc").orderBy("journeys.id").limit(limit).offset(offset).get();
+    return { status: 200, body: { journeys, total: Number(total?.count), limit, offset }, headers: {}, format: "json" };
+};
+
+export const showJourney: Controller = async (ctx) => {
+    const { journeyId } = paramsSchema.parse(ctx.params);
+    await findReadableJourney(ctx, journeyId);
+    const isV2 = ctx.apiVersion === "v2";
+    const journey = await ctx.db.table("journeys")
+        .innerJoin("journey_stats", "journey_stats.journey_id", "journeys.id")
+        .innerJoin("users", "users.id", "journeys.author_id")
+        .select(...DETAIL).selectAs("users.display_name", "author_name").where("journeys.id", journeyId).first();
+    const steps = await ctx.db.table("steps").select(...(isV2 ? STEPS_V2 : STEPS_V1)).where("journey_id", journeyId).orderBy("position").get();
+    if (!isV2) {
+        return { status: 200, body: { journey, steps }, headers: {}, format: "json" };
+    }
+    const { comments } = await findComments(ctx, journeyId, MAX_PAGE_SIZE, 0);
+    return { status: 200, body: { journey, steps, comments }, headers: {}, format: "json" };
+};

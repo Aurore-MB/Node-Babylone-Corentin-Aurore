@@ -16,6 +16,7 @@ const owner = randomUUID();
 const journey = randomUUID();
 const otherJourney = randomUUID();
 const privateJourney = randomUUID();
+const readerJourney = randomUUID();
 const reader = randomUUID();
 const stranger = randomUUID();
 const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from("fake png content")]);
@@ -57,7 +58,12 @@ async function call(method: string, path: string, user?: string, body?: unknown)
     return { status: response.status, body: JSON.parse(await response.text()) };
 }
 
-describe.skipIf(connectionString === "")("Steps and comments", () => {
+async function getJourneys(version: string, path = "", user?: string) {
+    const response = await fetch(`http://127.0.0.1:${port}/${version}/journeys${path}`, { headers: user === undefined ? {} : { "x-test-user": user } });
+    return { status: response.status, body: JSON.parse(await response.text()) };
+}
+
+describe.skipIf(connectionString === "")("Journeys, steps and comments", () => {
     const setup = new pg.Client({ connectionString });
     let uploadDir: string;
     let kernel: ReturnType<typeof createKernel>;
@@ -76,13 +82,27 @@ describe.skipIf(connectionString === "")("Steps and comments", () => {
         await setup.connect();
         await setup.query(`CREATE SCHEMA "${schema}"`);
         await setup.query(`SET search_path TO "${schema}"`);
-        await setup.query("CREATE TABLE users (id UUID PRIMARY KEY)");
-        await setup.query("CREATE TABLE journeys (id UUID PRIMARY KEY, author_id UUID NOT NULL REFERENCES users(id), visibility TEXT NOT NULL DEFAULT 'public', updated_at TIMESTAMPTZ NOT NULL DEFAULT now())");
-        await setup.query(await readFile(new URL("../sql/steps.sql", import.meta.url), "utf8"));
-        await setup.query(await readFile(new URL("../sql/comments.sql", import.meta.url), "utf8"));
-        await setup.query("INSERT INTO users (id) VALUES ($1), ($2), ($3)", [owner, reader, stranger]);
-        await setup.query("INSERT INTO journeys (id, author_id) VALUES ($1, $3), ($2, $3)", [journey, otherJourney, owner]);
-        await setup.query("INSERT INTO journeys (id, author_id, visibility) VALUES ($1, $2, 'private')", [privateJourney, owner]);
+        await setup.query("CREATE TABLE users (id UUID PRIMARY KEY, email TEXT NOT NULL, password_hash TEXT NOT NULL, display_name TEXT NOT NULL)");
+        await setup.query(`CREATE TABLE journeys (
+            id UUID PRIMARY KEY,
+            author_id UUID NOT NULL REFERENCES users(id),
+            title TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            cover_path TEXT,
+            visibility TEXT NOT NULL DEFAULT 'public',
+            created_at TIMESTAMPTZ NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )`);
+        for (const file of ["steps.sql", "comments.sql", "journey_stats.sql"]) {
+            await setup.query(await readFile(new URL(`../sql/${file}`, import.meta.url), "utf8"));
+        }
+        await setup.query("INSERT INTO users VALUES ($1, 'a@test.fr', 'hash', 'Aurore'), ($2, 'b@test.fr', 'hash', 'Babylone'), ($3, 'c@test.fr', 'hash', 'Corentin')", [owner, reader, stranger]);
+        await setup.query(`INSERT INTO journeys (id, author_id, title, summary, visibility, created_at) VALUES
+            ($1, $5, 'Tour de France', 'Un voyage à vélo', 'public', '2026-01-01'),
+            ($2, $5, 'Week-end à Rome', 'Pizza et musées', 'public', '2026-02-01'),
+            ($3, $5, 'Journal secret', 'Notes privées', 'private', '2026-03-01'),
+            ($4, $6, 'Randonnée alpine', 'Montagne et vélo', 'public', '2026-04-01')`, [journey, otherJourney, privateJourney, readerJourney, owner, reader]);
+        await setup.query("INSERT INTO journey_tags VALUES ($1, 'velo'), ($1, 'france')", [journey]);
 
         uploadDir = await mkdtemp(join(tmpdir(), "steps-"));
         const databaseUrl = `${connectionString}?options=-c%20search_path%3D${schema}`;
@@ -201,5 +221,60 @@ describe.skipIf(connectionString === "")("Steps and comments", () => {
         expect((await call("GET", `${journey}/comments?limit=0`)).status).toBe(422);
         expect((await call("GET", `${journey}/comments?offset=abc`)).status).toBe(422);
         expect((await call("DELETE", `${journey}/comments/${randomUUID()}`, owner)).status).toBe(404);
+    });
+
+    it("lists journeys in a reduced form in V1 and a detailed form in V2", async () => {
+        const v1 = await getJourneys("v1");
+        const v2 = await getJourneys("v2");
+        const titles = v1.body.journeys.map((item: { title: string }) => item.title);
+        expect(titles).toEqual(["Randonnée alpine", "Week-end à Rome", "Tour de France"]);
+        expect(v1.body).toMatchObject({ total: 3, limit: 20, offset: 0 });
+        expect(Object.keys(v1.body.journeys[2]).sort()).toEqual(["created_at", "id", "steps_count", "summary", "title"]);
+        expect(v1.body.journeys[2].steps_count).toBe(8);
+        expect(Object.keys(v2.body.journeys[2]).sort()).toEqual(["author_id", "author_name", "cover_path", "created_at", "id", "steps_count", "summary", "tags", "title", "updated_at"]);
+        expect(v2.body.journeys[2]).toMatchObject({ id: journey, author_id: owner, author_name: "Aurore", tags: ["france", "velo"], steps_count: 8 });
+        expect(v2.body.journeys.map((item: { id: string }) => item.id)).toEqual(v1.body.journeys.map((item: { id: string }) => item.id));
+    });
+
+    it("filters, searches, sorts and paginates journeys in both versions", async () => {
+        for (const version of ["v1", "v2"]) {
+            expect((await getJourneys(version, `?author=${reader}`)).body.total).toBe(1);
+            expect((await getJourneys(version, "?visibility=private")).body.total).toBe(0);
+            expect((await getJourneys(version, "?visibility=private", stranger)).body.total).toBe(0);
+            expect((await getJourneys(version, "?visibility=private", owner)).body.journeys[0].title).toBe("Journal secret");
+            expect((await getJourneys(version, "", owner)).body.total).toBe(4);
+            expect((await getJourneys(version, "?search=vélo")).body.total).toBe(2);
+            expect((await getJourneys(version, "?sort=steps")).body.journeys[0].title).toBe("Tour de France");
+            expect((await getJourneys(version, "?sort=comments")).body.journeys[0].title).toBe("Tour de France");
+            expect((await getJourneys(version, "?limit=1&offset=1")).body).toMatchObject({ total: 3, limit: 1, offset: 1, journeys: [{ title: "Week-end à Rome" }] });
+            expect((await getJourneys(version, "?limit=9999")).body.limit).toBe(50);
+            expect((await getJourneys(version, "?sort=password_hash")).status).toBe(422);
+            expect((await getJourneys(version, "?author=abc")).status).toBe(422);
+        }
+    });
+
+    it("shows a journey with its steps in V1 and adds full steps and comments in V2", async () => {
+        const v1 = await getJourneys("v1", `/${journey}`);
+        const v2 = await getJourneys("v2", `/${journey}`);
+        expect(Object.keys(v1.body).sort()).toEqual(["journey", "steps"]);
+        expect(v1.body.journey).toMatchObject({ title: "Tour de France", author_name: "Aurore", comments_count: 5, visibility: "public" });
+        expect(v1.body.steps.map((step: { position: number }) => step.position)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+        expect(Object.keys(v1.body.steps[0]).sort()).toEqual(["id", "position", "title"]);
+        expect(v2.body.journey).toEqual(v1.body.journey);
+        expect(Object.keys(v2.body.steps[0]).sort()).toEqual(["date", "description", "id", "photo_path", "position", "title"]);
+        expect(v2.body.comments).toHaveLength(5);
+        expect(v2.body.comments[0].content).toContain("&lt;script&gt;");
+        expect(JSON.stringify([v1.body, v2.body])).not.toMatch(/password|email|Mine/);
+    });
+
+    it("hides private journeys in both versions", async () => {
+        for (const version of ["v1", "v2"]) {
+            expect((await getJourneys(version, `/${privateJourney}`, owner)).body.journey.title).toBe("Journal secret");
+            expect((await getJourneys(version, `/${privateJourney}`, stranger)).status).toBe(404);
+            expect((await getJourneys(version, `/${privateJourney}`)).status).toBe(404);
+            expect((await getJourneys(version, `/${randomUUID()}`)).status).toBe(404);
+            expect((await getJourneys(version, "/not-an-id")).status).toBe(422);
+        }
+        expect((await getJourneys("v3")).status).toBe(404);
     });
 });

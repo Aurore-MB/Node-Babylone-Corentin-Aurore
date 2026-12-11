@@ -3,7 +3,7 @@ import { HttpError, v } from "@node-project/framework";
 import type { Context, Controller, DatabaseRow } from "@node-project/framework";
 import { id, requireUser } from "./steps.ts";
 
-const MAX_PAGE_SIZE = 50;
+export const MAX_PAGE_SIZE = 50;
 const journeyParamsSchema = v.object({ journeyId: id });
 const commentParamsSchema = v.object({ journeyId: id, commentId: id });
 const commentSchema = v.object({ content: v.string().max(2000).regex(/\S/) });
@@ -20,12 +20,25 @@ function toNumber(value: string | null): number | undefined {
     return value === null ? undefined : Number(value);
 }
 
-async function findReadableJourney(ctx: Context, journeyId: string): Promise<DatabaseRow> {
+export function readPage(ctx: Context): { limit: number; offset: number } {
+    const page = pageSchema.parse({ limit: toNumber(ctx.query.get("limit")), offset: toNumber(ctx.query.get("offset")) });
+    return { limit: Math.min(page.limit, MAX_PAGE_SIZE), offset: page.offset };
+}
+
+export async function findReadableJourney(ctx: Context, journeyId: string): Promise<DatabaseRow> {
     const journey = await ctx.db.table("journeys").select("author_id", "visibility").where("id", journeyId).first();
     if (journey === undefined || (journey.visibility !== "public" && journey.author_id !== ctx.user?.id)) {
         throw new HttpError(404, "NOT_FOUND", "Journey not found");
     }
     return journey;
+}
+
+export async function findComments(ctx: Context, journeyId: string, limit: number, offset: number): Promise<{ comments: DatabaseRow[]; total: number }> {
+    const visible = ctx.db.table("comments").where("journey_id", journeyId).where("deleted_at", null);
+    const total = await visible.count().first();
+    const rows = await visible.select("id", "journey_id", "author_id", "content", "created_at").orderBy("created_at").orderBy("id").limit(limit).offset(offset).get();
+    const comments = rows.map((row) => ({ ...row, content: escapeHtml(String(row.content)) }));
+    return { comments, total: Number(total?.count) };
 }
 
 export const addComment: Controller = async (ctx) => {
@@ -40,14 +53,10 @@ export const addComment: Controller = async (ctx) => {
 
 export const listComments: Controller = async (ctx) => {
     const { journeyId } = journeyParamsSchema.parse(ctx.params);
-    const page = pageSchema.parse({ limit: toNumber(ctx.query.get("limit")), offset: toNumber(ctx.query.get("offset")) });
-    const limit = Math.min(page.limit, MAX_PAGE_SIZE);
+    const { limit, offset } = readPage(ctx);
     await findReadableJourney(ctx, journeyId);
-    const visible = ctx.db.table("comments").where("journey_id", journeyId).where("deleted_at", null);
-    const total = await visible.count().first();
-    const rows = await visible.select("id", "journey_id", "author_id", "content", "created_at").orderBy("created_at").orderBy("id").limit(limit).offset(page.offset).get();
-    const comments = rows.map((row) => ({ ...row, content: escapeHtml(String(row.content)) }));
-    return { status: 200, body: { comments, total: Number(total?.count), limit, offset: page.offset }, headers: {}, format: "json" };
+    const { comments, total } = await findComments(ctx, journeyId, limit, offset);
+    return { status: 200, body: { comments, total, limit, offset }, headers: {}, format: "json" };
 };
 
 export const deleteComment: Controller = async (ctx) => {
