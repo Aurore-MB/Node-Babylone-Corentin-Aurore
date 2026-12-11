@@ -2,13 +2,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import http from 'node:http';
 import { Readable } from 'node:stream';
 import { gunzipSync, inflateSync } from 'node:zlib';
-import { compression, negotiateEncoding, isCompressible } from '../src/middleware/compression.ts';
-import { createRequestHandler } from '../src/kernel.ts';
-import { Router } from '../src/router.ts';
-import { verifyConfig } from '../src/validate-config.ts';
-import { getHeader } from '../src/headers.ts';
-import type { AppConfig, Context, MiddlewareFn, Response } from '../src/types.ts';
-import { makeFakeCtx, makeTestConfig } from './helpers/fake-context.ts';
+import { compression, negotiateEncoding, isCompressible } from '../../src/middleware/compression.ts';
+import { createRequestHandler } from '../../src/kernel.ts';
+import { Router } from '../../src/router.ts';
+import { verifyConfig } from '../../src/validate-config.ts';
+import { getHeader } from '../../src/headers.ts';
+import type { AppConfig, Context, MiddlewareFn, Response } from '../../src/types.ts';
+import { makeFakeCtx, makeTestConfig } from '../helpers/fake-context.ts';
 
 // JSON très répétitif (comme une vraie liste de carnets), bien au-dessus du seuil de 1024 octets
 const bigBody = { journeys: Array.from({ length: 100 }, (_, id) => ({ id, title: 'Carnet de voyage', visibility: 'public' })) };

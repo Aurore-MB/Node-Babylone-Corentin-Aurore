@@ -45,6 +45,7 @@ export interface AppConfig {
     readonly corsOrigins: readonly string[];
     readonly uploadDir: string;
     readonly maxUploadSize: number;
+    readonly maxBodySize: number; // taille max du corps JSON, en octets
     readonly allowedMimeTypes: readonly string[];
     readonly securityHeaders: Readonly<Record<string, string>>;
     readonly rateLimitMax: number;

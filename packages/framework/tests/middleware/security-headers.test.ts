@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { securityHeaders } from '../src/middleware/security-headers.ts';
-import { errorHandler } from '../src/middleware/error-handler.ts';
-import { compose } from '../src/middleware/compose.ts';
-import type { Context, Response } from '../src/types.ts';
-import { makeFakeCtx, makeTestConfig } from './helpers/fake-context.ts';
+import { securityHeaders } from '../../src/middleware/security-headers.ts';
+import { errorHandler } from '../../src/middleware/error-handler.ts';
+import { compose } from '../../src/middleware/compose.ts';
+import type { Context, Response } from '../../src/types.ts';
+import { makeFakeCtx, makeTestConfig } from '../helpers/fake-context.ts';
 
 const config = makeTestConfig({
     securityHeaders: { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff' },
