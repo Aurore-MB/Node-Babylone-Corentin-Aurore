@@ -1,6 +1,6 @@
 import { compilePattern, splitRequestPath } from './pattern.ts';
 import { createNode, findRoute, insertRoute } from './trie.ts';
-import type { Controller, Entry, GroupOptions, GroupScope, Registry, HttpMethod, RouteOptions, RouteMatch, RouteNode, Target } from './types.ts';
+import type { Controller, Entry, GroupOptions, GroupScope, Registry, HttpMethod, RouteOptions, RouteHandle, RouteMatch, RouteNode, Target } from './types.ts';
 
 
 const UNVERSIONED = "@unversioned"; // on veut pouvoir avoir des routes non versionnées, comme /health par exemple
@@ -69,6 +69,25 @@ const rememberName = (registry: Registry, name: string | undefined): void => {
         registry.names.add(name);
     }
 };
+
+
+// valide le nom d'une route et renvoie le nom entier avec prefixe + nom
+const checkName = (registry: Registry, key: string, method: HttpMethod, path: string, namePrefix: string, name: string): string => {
+    if (name.trim() === "") {
+        throw new Error (`Route ${method} ${path}: name cannot be empty`)
+    }
+
+    const finalName = namePrefix + name;
+    if (registry.names.has(finalName)) {
+        throw new Error (`Route name ${finalName} already exists (${describe(key)})`);
+    }
+    return finalName;
+}
+
+
+
+
+
 
 
 // transforme une Entry trouvée en résultat "found" (même forme pour les routes statiques et dynamiques)
