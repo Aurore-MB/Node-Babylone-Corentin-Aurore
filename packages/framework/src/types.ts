@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseClient } from './database/client.ts';
+import type { AuthUser } from './auth/jwt.ts';
 
 /**
  * Contexte reçu par un contrôleur et un middleware 
@@ -18,10 +19,7 @@ export interface Context {
 
     routeName?: string; // log du middleware. Pas readonly : rempli par le kernel après le routage
     apiVersion: string; // pas readonly : rempli par le kernel après le routage. Sert à adapter le format de la réponse selon la version de l'API, si aucune version n'est précisée dans la route, le framework applique la version par défaut dans config
-    user?: { 
-        id: string; 
-        role: string; 
-    };
+    user?: AuthUser; // rempli par le middleware authenticate
 
     readonly config: AppConfig;
     readonly db: DatabaseAccess;
