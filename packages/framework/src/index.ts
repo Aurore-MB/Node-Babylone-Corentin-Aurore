@@ -13,6 +13,7 @@ export { logger } from './middleware/logger.ts';
 export { rateLimit } from './middleware/rate-limit.ts';
 export { errorHandler } from './middleware/error-handler.ts';
 export { compression } from './middleware/compression.ts';
+export { securityHeaders } from './middleware/security-headers.ts';
 export { serialize, registerFormat, resetFormats } from './serialize.ts';
 export { HttpError } from './errors.ts';
 export { v, Schema, ValidationError } from './validation/index.ts';
