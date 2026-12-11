@@ -97,7 +97,7 @@ const makeHandle = (entry: Entry, registry: Registry, key: string, method: HttpM
             return handle;
         },
     };
-    return handle
+    return handle;
 }
 
 
@@ -118,7 +118,7 @@ const found = (entry: Entry, params: Record<string, string>): RouteMatch => {
 
 
 // ajoute une route dans la map 'routes'.
-const addRoute = (method: HttpMethod, path: string, controller: Controller, options: RouteOptions = {}): void => {
+const addRoute = (method: HttpMethod, path: string, controller: Controller, options: RouteOptions = {}): RouteHandle => {
 
     if (!path.startsWith("/")) { // si le chemin ne commence pas par /
         throw new Error(`Route ${path} must start with "/"`);
@@ -143,13 +143,7 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
     // LE NOM DE LA ROUTE (FACULTATIF) DOIT ETRE NON VIDE ET UNIQUE DANS SA VERSION
     // on vérifie AVANT d'enregistrer la route, pour ne rien ranger si le nom est refusé
     // le nom final = préfixes de nom des groupes + nom de la route (une route sans nom reste sans nom)
-    if (options.name !== undefined && options.name.trim() === "") {
-        throw new Error(`Route ${method} ${fullPath}: name cannot be empty`);
-    }
-    const name = options.name === undefined ? undefined : scope.namePrefix + options.name;
-    if (name !== undefined && registry.names.has(name)) {
-        throw new Error(`Route name "${name}" already exists (${describe(key)}).`);
-    }
+    const name = options.name === undefined ? undefined : checkName(registry, key, method, fullPath, scope.namePrefix, options.name);
 
     // ordre exigé : middlewares des groupes (externe → interne), puis ceux de la route
     const middlewares = [...scope.middlewares, ...(options.middlewares ?? [])];
@@ -162,12 +156,13 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
         // et flatMap met ces listes bout à bout pour les avoir dand l'ordre.
         const paramNames = segments.flatMap((segment) => segment.kind === "literal" ? [] : [segment.name]);
 
-        const inserted = insertRoute(registry.dynamicRoutesRoot, segments, method, { controller, paramNames, name, middlewares }) // range la route dans l'abre et renvoie flase si la route existe déjà
+        const entry: Entry = {controller, paramNames, name, middlewares};
+        const inserted = insertRoute(registry.dynamicRoutesRoot, segments, method, entry); // range la route dans l'abre et renvoie flase si la route existe déjà
         if (!inserted) {
             throw new Error(`Route ${method} ${fullPath} already exists (${describe(key)}).`);
         }
         rememberName(registry, name);
-        return;
+        return makeHandle(entry, registry, key, method, fullPath, scope.namePrefix);
     }
 
     let methods = registry.staticRoutesMap.get(fullPath); // on recupere la Map des méthodes de ce chemin (undefined si il n'y en a pas)
@@ -182,8 +177,10 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
         throw new Error(`Route ${method} ${fullPath} already exists (${describe(key)}).`); // on la refuse
     }
 
-    methods.set(method, { controller, paramNames: [], name, middlewares }) // méthods n'est pas une copie de la Map de routes, mais bien une référence. Donc ici ça l'ajoute dans la Map route. 
+    const entry: Entry = { controller, paramNames: [], name, middlewares};
+    methods.set(method, entry) // méthods n'est pas une copie de la Map de routes, mais bien une référence. Donc ici ça l'ajoute dans la Map route.
     rememberName(registry, name);
+    return makeHandle(entry, registry, key, method, fullPath, scope.namePrefix);
 };
 
 
@@ -347,7 +344,7 @@ const addGroup = (options: GroupOptions, routes: () => void): void => {
 
 
 const declare = (method: HttpMethod) => 
-    (path: string, controller: Controller, options?: RouteOptions): void => 
+    (path: string, controller: Controller, options?: RouteOptions): RouteHandle => 
         addRoute(method, path, controller, options)
 
 
