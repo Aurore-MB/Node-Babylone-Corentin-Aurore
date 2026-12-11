@@ -1,12 +1,6 @@
-import { ConditionBuilder } from "./conditions.ts";
-import type { GroupCallback } from "./conditions.ts";
-import { DeleteBuilder } from "./delete.ts";
-import { ExecutableQuery } from "./executable-query.ts";
-import { quoteColumn, quoteIdentifier, quoteQualifiedIdentifier } from "./identifier.ts";
-import { InsertBuilder } from "./insert.ts";
-import { ParameterBuilder } from "./parameters.ts";
-import { UpdateBuilder } from "./update.ts";
-import type { CompiledQuery, ConditionArguments, DatabaseRow, FullTextLanguage, InsertRow, QueryConnection, SortDirection, UpdateData } from "./types.ts";
+import { ConditionBuilder, ExecutableQuery, ParameterBuilder, quoteColumn, quoteIdentifier, quoteQualifiedIdentifier } from "./sql.ts";
+import type { CompiledQuery, ConditionArguments, DatabaseRow, FullTextLanguage, GroupCallback, InsertRow, QueryConnection, SortDirection, UpdateData } from "./sql.ts";
+import { DeleteBuilder, InsertBuilder, UpdateBuilder } from "./write-builders.ts";
 
 const LANGUAGES: readonly string[] = ["french", "english", "simple"];
 

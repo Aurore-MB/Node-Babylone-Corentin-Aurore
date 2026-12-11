@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Schema } from "../../src/validation/schema.ts";
-import { failure, success } from "../../src/validation/types.ts";
-import type { ValidationResult } from "../../src/validation/types.ts";
-import { ValidationError } from "../../src/validation/validation-error.ts";
+import { HttpError } from "../../src/errors.ts";
+import { failure, Schema, success, ValidationError } from "../../src/validation/schema.ts";
+import type { ValidationResult } from "../../src/validation/schema.ts";
 
 class TestStringSchema extends Schema<string> {
     validate(value: unknown, field: string): ValidationResult<string> {
@@ -54,5 +53,25 @@ describe("Schema", () => {
 
     it("should reject invalid provided data", () => {
         expect(() => schema.default("Paris").parse(123)).toThrow(ValidationError);
+    });
+});
+
+describe("ValidationError", () => {
+    it("should create a validation error with status 422", () => {
+        const errors = [{ field: "title", message: "Expected a string", code: "INVALID_TYPE" }];
+        const error = new ValidationError(errors);
+
+        expect(error.status).toBe(422);
+        expect(error.code).toBe("VALIDATION_ERROR");
+        expect(error.message).toBe("Validation failed");
+        expect(error.name).toBe("ValidationError");
+        expect(error.details).toEqual(errors);
+    });
+
+    it("should be an instance of HttpError", () => {
+        const error = new ValidationError([]);
+
+        expect(error).toBeInstanceOf(HttpError);
+        expect(error).toBeInstanceOf(Error);
     });
 });

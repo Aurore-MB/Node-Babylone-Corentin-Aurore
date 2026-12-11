@@ -1,7 +1,91 @@
 import { describe, expect, it } from "vitest";
-import { ConditionBuilder } from "../../src/database/conditions.ts";
-import { ParameterBuilder } from "../../src/database/parameters.ts";
-import type { ComparisonOperator } from "../../src/database/types.ts";
+import { compileReturning, ConditionBuilder, ParameterBuilder, quoteColumn, quoteIdentifier, quoteQualifiedIdentifier } from "../../src/database/sql.ts";
+import type { ComparisonOperator } from "../../src/database/sql.ts";
+
+describe("quoteIdentifier", () => {
+    it("should quote a valid identifier", () => {
+        expect(quoteIdentifier("journeys")).toBe('"journeys"');
+        expect(quoteIdentifier("_user_id2")).toBe('"_user_id2"');
+    });
+
+    it("should accept an identifier of 63 characters", () => {
+        const identifier = "a".repeat(63);
+        expect(quoteIdentifier(identifier)).toBe(`"${identifier}"`);
+    });
+
+    it.each(["", "1table", "user name", "users;", 'users"', "users--", "été", "a".repeat(64)])("should reject %j", (identifier) => {
+        expect(() => quoteIdentifier(identifier)).toThrow("Invalid SQL identifier");
+    });
+});
+
+describe("quoteQualifiedIdentifier", () => {
+    it("should quote each part of a qualified identifier", () => {
+        expect(quoteQualifiedIdentifier("title")).toBe('"title"');
+        expect(quoteQualifiedIdentifier("public.journeys")).toBe('"public"."journeys"');
+    });
+
+    it.each(["public.", ".journeys", "public..journeys", "journeys.*", "journeys; DROP TABLE users"])("should reject %j", (identifier) => {
+        expect(() => quoteQualifiedIdentifier(identifier)).toThrow("Invalid SQL identifier");
+    });
+});
+
+describe("quoteColumn", () => {
+    it("should keep the star", () => {
+        expect(quoteColumn("*")).toBe("*");
+    });
+
+    it("should quote a column", () => {
+        expect(quoteColumn("journeys.title")).toBe('"journeys"."title"');
+    });
+
+    it("should reject an invalid column", () => {
+        expect(() => quoteColumn("title, password")).toThrow("Invalid SQL identifier");
+    });
+});
+
+describe("ParameterBuilder", () => {
+    it("should start without values", () => {
+        expect(new ParameterBuilder().values).toEqual([]);
+    });
+
+    it("should return numbered placeholders and keep the values in order", () => {
+        const parameters = new ParameterBuilder();
+
+        expect(parameters.add("Paris")).toBe("$1");
+        expect(parameters.add(42)).toBe("$2");
+        expect(parameters.add(null)).toBe("$3");
+        expect(parameters.values).toEqual(["Paris", 42, null]);
+    });
+
+    it("should never put the value in the placeholder", () => {
+        const parameters = new ParameterBuilder();
+
+        expect(parameters.add("'; DROP TABLE users; --")).toBe("$1");
+    });
+});
+
+describe("compileReturning", () => {
+    it("should return nothing without columns", () => {
+        expect(compileReturning(undefined)).toBe("");
+    });
+
+    it("should quote the returned columns", () => {
+        expect(compileReturning(["id", "title"])).toBe(' RETURNING "id", "title"');
+    });
+
+    it("should accept the star", () => {
+        expect(compileReturning(["*"])).toBe(" RETURNING *");
+    });
+
+    it("should reject an empty list", () => {
+        expect(() => compileReturning([])).toThrow(RangeError);
+        expect(() => compileReturning([])).toThrow("At least one RETURNING column is required");
+    });
+
+    it("should reject an invalid column", () => {
+        expect(() => compileReturning(["id; DROP TABLE users"])).toThrow("Invalid SQL identifier");
+    });
+});
 
 const operators: ComparisonOperator[] = ["=", "!=", ">", "<", ">=", "<=", "LIKE", "ILIKE"];
 

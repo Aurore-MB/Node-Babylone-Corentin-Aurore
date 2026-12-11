@@ -1,6 +1,64 @@
-import { quoteQualifiedIdentifier } from "./identifier.ts";
-import type { ParameterBuilder } from "./parameters.ts";
-import type { ComparisonOperator, ConditionArguments, SqlValue } from "./types.ts";
+export type SqlValue = string | number | boolean | Date | null;
+export type DatabaseRow = Record<string, unknown>;
+export type InsertRow = Record<string, SqlValue>;
+export type UpdateData = Record<string, SqlValue>;
+
+export type ComparisonOperator = "=" | "!=" | ">" | "<" | ">=" | "<=" | "LIKE" | "ILIKE";
+export type ConditionArguments = [SqlValue] | [ComparisonOperator, SqlValue];
+export type SortDirection = "asc" | "desc";
+export type FullTextLanguage = "french" | "english" | "simple";
+
+export interface CompiledQuery {
+    readonly text: string;
+    readonly values: SqlValue[];
+}
+
+export interface QueryExecutionResult<TRow = DatabaseRow> {
+    readonly rows: TRow[];
+    readonly rowCount: number | null;
+    readonly command: string;
+}
+
+export interface QueryConnection {
+    query<TRow>(text: string, values: SqlValue[]): Promise<QueryExecutionResult<TRow>>;
+}
+
+const IDENTIFIER_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const MAX_IDENTIFIER_LENGTH = 63;
+
+export function quoteIdentifier(identifier: string): string {
+    if (identifier.length > MAX_IDENTIFIER_LENGTH || !IDENTIFIER_PATTERN.test(identifier)) {
+        throw new Error("Invalid SQL identifier");
+    }
+    return `"${identifier}"`;
+}
+
+export function quoteQualifiedIdentifier(identifier: string): string {
+    return identifier.split(".").map(quoteIdentifier).join(".");
+}
+
+export function quoteColumn(column: string): string {
+    return column === "*" ? "*" : quoteQualifiedIdentifier(column);
+}
+
+export class ParameterBuilder {
+    readonly values: SqlValue[] = [];
+
+    add(value: SqlValue): string {
+        this.values.push(value);
+        return `$${this.values.length}`;
+    }
+}
+
+export function compileReturning(columns: readonly string[] | undefined): string {
+    if (columns === undefined) {
+        return "";
+    }
+    if (columns.length === 0) {
+        throw new RangeError("At least one RETURNING column is required");
+    }
+    return ` RETURNING ${columns.map(quoteColumn).join(", ")}`;
+}
 
 const OPERATORS: readonly string[] = ["=", "!=", ">", "<", ">=", "<=", "LIKE", "ILIKE"];
 
@@ -84,4 +142,30 @@ function compileComparison({ column, operator, value }: Comparison, parameters: 
         return operator === "=" ? `${column} IS NULL` : `${column} IS NOT NULL`;
     }
     return `${column} ${operator} ${parameters.add(value)}`;
+}
+
+export abstract class ExecutableQuery {
+    protected readonly connection: QueryConnection;
+
+    constructor(connection: QueryConnection) {
+        this.connection = connection;
+    }
+
+    abstract toSQL(): CompiledQuery;
+
+    async execute<TRow = DatabaseRow>(): Promise<QueryExecutionResult<TRow>> {
+        const { text, values } = this.toSQL();
+        const result = await this.connection.query<TRow>(text, values);
+        return { rows: result.rows, rowCount: result.rowCount, command: result.command };
+    }
+
+    async get<TRow = DatabaseRow>(): Promise<TRow[]> {
+        const result = await this.execute<TRow>();
+        return result.rows;
+    }
+
+    async first<TRow = DatabaseRow>(): Promise<TRow | undefined> {
+        const rows = await this.get<TRow>();
+        return rows[0];
+    }
 }
