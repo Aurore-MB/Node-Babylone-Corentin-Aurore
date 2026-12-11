@@ -25,6 +25,8 @@ export const makeTestConfig = (overrides: Partial<AppConfig> = {}): AppConfig =>
     defaultApiVersion: 'v1',
     loggerEnabled: true,
     trustProxy: false,
+    compressionEnabled: true,
+    compressionThreshold: 1024,
     ...overrides,
 });
 

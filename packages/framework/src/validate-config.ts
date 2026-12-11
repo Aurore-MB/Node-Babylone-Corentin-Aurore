@@ -115,5 +115,10 @@ export const verifyConfig = (config: AppConfig): string[] => {
         configProblems.push("'defaultApiVersion' must be in the following format : v[0-9]");
     }
 
+    // COMPRESSIONTHRESHOLD DOIT ETRE UN ENTIER POSITIF OU NUL (0 = tout compresser)
+    if (!Number.isInteger(config.compressionThreshold) || config.compressionThreshold < 0) {
+        configProblems.push("'compressionThreshold' must be a non-negative integer");
+    }
+
     return configProblems;
 }

@@ -68,4 +68,6 @@ export const config: AppConfig = {
     defaultApiVersion: readString("DEFAULT_API_VERSION", "v1"),
     loggerEnabled: readBoolean("LOGGER_ENABLED", true),
     trustProxy: readBoolean("TRUST_PROXY", false), // false par défaut : l'option sûre (on ne croit pas X-Forwarded-For)
+    compressionEnabled: readBoolean("COMPRESSION_ENABLED", true),
+    compressionThreshold: readNumber("COMPRESSION_THRESHOLD", 1024), // 1 Ko
 }
