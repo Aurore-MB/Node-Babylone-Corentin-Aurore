@@ -26,7 +26,7 @@ export function readPage(ctx: Context): { limit: number; offset: number } {
 }
 
 export async function findReadableJourney(ctx: Context, journeyId: string): Promise<DatabaseRow> {
-    const journey = await ctx.db.table("journeys").select("author_id", "visibility").where("id", journeyId).first();
+    const journey = await ctx.db.table("journeys").select("author_id", "visibility", "cover_path").where("id", journeyId).first();
     if (journey === undefined || (journey.visibility !== "public" && journey.author_id !== ctx.user?.id)) {
         throw new HttpError(404, "NOT_FOUND", "Journey not found");
     }
