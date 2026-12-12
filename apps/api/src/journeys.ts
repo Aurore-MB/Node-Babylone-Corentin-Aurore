@@ -1,5 +1,5 @@
 import { v } from "@node-project/framework";
-import type { Controller } from "@node-project/framework";
+import type { Controller, TransactionContext } from "@node-project/framework";
 import { id } from "./steps.ts";
 import { MAX_PAGE_SIZE, findComments, findReadableJourney, readPage } from "./comments.ts";
 
@@ -88,4 +88,12 @@ const readTags = (fields: Record<string, string>): string[] | undefined => {
     }
     const names = [...new Set(fields.tags.split(",").map((name) => name.trim().toLowerCase()).filter((name) => name !== ""))];
     return tagsSchema.parse(names);
+};
+
+ 
+// on fait un INSERT de tous les tags (sauf si il n'y en a pas)
+const saveTags = async (tx: TransactionContext, journeyId: string, tags: string[]): Promise<void> => {
+    if (tags.length > 0) { // si les tags ne sont pas vides
+        await tx.table("journey_tags").insert(tags.map((name) => ({ journey_id: journeyId, tag: name}))).execute();
+    };
 };
