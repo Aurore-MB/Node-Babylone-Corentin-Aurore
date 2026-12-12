@@ -397,18 +397,20 @@ const declare = (method: HttpMethod) =>
 
 
 // les 7 méthodes que l'app peut appeler :
-// .clear --> Vide les registres qui contiennent les routes
-// .group --> Regroupe des routes sous un préfixe de chemin, un préfixe de nom, des middlewares et une version
+// .clear   --> Vide les registres qui contiennent les routes
+// .group   --> Regroupe des routes sous un préfixe de chemin, un préfixe de nom, des middlewares et une version
 // .resolve --> Trouve la route d'une requete et renvoie un RouteMatch avec son Controller et ses params ou bien 404 ou 405.
-// .get --> ajoute une Route de method GET
-// .post --> ajoute une Route de method POST
-// .put --> ajoute une Route de method PUT
-// .patch --> ajoute une Route de method PATCH
-// .delete --> ajoute une Route de method DELETE
+// .url     --> Génère l'URL d'une route à partir de son nom et de ses paramètres
+// .get     --> ajoute une Route de method GET
+// .post    --> ajoute une Route de method POST
+// .put     --> ajoute une Route de method PUT
+// .patch   --> ajoute une Route de method PATCH
+// .delete  --> ajoute une Route de method DELETE
 export const Router = {
     clear: clearRoutes,
     group: addGroup,
     resolve: resolveRoute,
+    url: urlFor,
     get: declare("GET"),
     post: declare("POST"),
     put: declare("PUT"),
