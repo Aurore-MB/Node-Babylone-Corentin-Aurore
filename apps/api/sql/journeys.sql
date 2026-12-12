@@ -8,3 +8,7 @@ CREATE TABLE journeys (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE INDEX journeys_author_id_idx ON journeys (author_id);
+CREATE INDEX journeys_created_at_idx ON journeys (created_at DESC); /* DESC = décroissants */
+
