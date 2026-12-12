@@ -29,3 +29,8 @@ export class HttpError extends Error {
         this.headers = options.headers ?? {};
     }
 }
+
+// 401 standard : WWW-Authenticate indique au client d'envoyer un jeton Bearer
+export const unauthorized = (message: string): HttpError => {
+    return new HttpError(401, 'UNAUTHORIZED', message, { headers: { 'www-authenticate': 'Bearer' } });
+};
