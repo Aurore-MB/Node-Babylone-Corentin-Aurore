@@ -62,3 +62,30 @@ export const showJourney: Controller = async (ctx) => {
     const { comments } = await findComments(ctx, journeyId, MAX_PAGE_SIZE, 0);
     return { status: 200, body: { journey, steps, comments }, headers: {}, format: "json" };
 };
+
+
+
+
+const tag = v.string().min(1).max(30).regex(/^[\p{L}\p{N}_-]+$/u); // 30 caracteères max,, lettres, choffres, _ et -
+const tagsSchema = v.array(tag).max(10);
+
+const title = v.string().min(1).max(100).regex(/\S/);
+
+const summary = v.string().max(2000)
+
+const visibility = v.enumeration(["public", "private"]);
+
+const createSchema = v.object({title, summary, visibility: visibility.default("public")});
+const updateSchema = v.object({title: title.optional(), summary: summary.optional(), visibility: visibility.optional()});
+
+
+// on permet 10 tags au max
+// SI on donne "Moto, Irlande, Dublin, ferry" 
+// ALORS on a ["dublin", "ferry", "irlande", "moto"]
+const readTags = (fields: Record<string, string>): string[] | undefined => {
+    if (fields.tag === undefined) {
+        return undefined;
+    }
+    const names = [...new Set(fields.tags.split(",").map((name) => name.trim().toLowerCase()).filter((name) => name !== ""))];
+    return tagsSchema.parse(names);
+};
