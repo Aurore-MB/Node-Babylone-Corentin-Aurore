@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 
-// bcrypt génère un sel aléatoire et l'inclut dans le hash
+// bcrypt génère un sel aléatoire par user et l'inclut dans le hash
 export const hashPassword = (password: string, cost: number): Promise<string> => {
     return bcrypt.hash(password, cost);
 };
