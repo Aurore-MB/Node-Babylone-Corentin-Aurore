@@ -1,7 +1,9 @@
-import { v } from "@node-project/framework";
+import { HttpError, deleteFile, parseUpload, v, saveFile } from "@node-project/framework";
 import type { Controller, TransactionContext, DatabaseRow, Context } from "@node-project/framework";
-import { id } from "./steps.ts";
+import { id, requireUser } from "./steps.ts";
 import { MAX_PAGE_SIZE, findComments, findReadableJourney, readPage } from "./comments.ts";
+import { randomUUID } from "crypto";
+import { error } from "console";
 
 
 const LIST_V1 = ["journeys.id", "journeys.title", "journeys.summary", "journeys.created_at", "journey_stats.steps_count"];
@@ -107,3 +109,40 @@ const loadJourney = async (ctx: Context, journeyId: string): Promise<DatabaseRow
     return { ...journey, tags: tags.map((row) => String(row.tag)) };
 };
 
+
+const findOwnJourney = async (ctx: Context, journeyId: string, userId: string): Promise<DatabaseRow> => {
+    const journey = await findReadableJourney(ctx, journeyId);
+    if (journey.author_id !== userId) { // si on est pas l'auteur du journey
+        throw new HttpError(403, "FORBIDDEN", "You are not the owner of this journey");
+    }
+    return journey;
+}
+
+export const createJourney: Controller = async (ctx) => {
+    const userId = requireUser(ctx);
+    const {fields, files} = await parseUpload(ctx);
+    const input = createSchema.parse(fields); 
+    const tags = readTags(fields) ?? [];
+    const cover = files.find((file) => file.field === "cover");
+
+    const coverPath = cover === undefined ? null : await saveFile(ctx.config.uploadDir, cover);
+    const now = new Date();
+    
+    const journey = { id: randomUUID(), author_id: userId, title: input.title, summary: input.summary, cover_path: coverPath,
+        visibility: input.visibility, created_at: now, updated_at: now
+    };
+
+    try {
+        await ctx.db.transaction(async (tx) => {
+            await tx.table("journeys").insert(journey).execute();
+            await saveTags(tx, journey.id, tags);
+        });
+    } catch (err: unknown) {
+        if (coverPath !== null) {
+            await deleteFile(ctx.config.uploadDir, coverPath); // on ne veut pas que le fichier existe si l'INSERt à écouher
+        }
+        throw error;
+    }
+
+    return {status: 201, body: {journey: await loadJourney(ctx, journey.id)}, headers: {}, format: "json"};
+};
