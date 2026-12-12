@@ -1,6 +1,6 @@
 import { compilePattern, splitRequestPath } from './pattern.ts';
 import { createNode, findRoute, insertRoute } from './trie.ts';
-import type { Controller, Entry, GroupOptions, GroupScope, Registry, HttpMethod, RouteOptions, RouteHandle, RouteMatch, RouteNode, Target } from './types.ts';
+import type { Controller, Entry, GroupOptions, GroupScope, Registry, Segment, UrlParams, HttpMethod, RouteOptions, RouteHandle, RouteMatch, RouteNode, Target } from './types.ts';
 
 
 const UNVERSIONED = "@unversioned"; // on veut pouvoir avoir des routes non versionnées, comme /health par exemple
@@ -23,7 +23,7 @@ const currentScope = (): GroupScope => groupStack.at(-1) ?? ROOT_SCOPE;
 const registryFor = (key: string): Registry => {
     let registry = registries.get(key); // on récupère le registry avec la clé dans la map registries
     if (registry === undefined) { // si le registry associé à cette ckey n'existe pas alors on le crée et on l'ajoute dans registries
-        registry = { staticRoutesMap: new Map(), dynamicRoutesRoot: createNode(), names: new Set() };
+        registry = { staticRoutesMap: new Map(), dynamicRoutesRoot: createNode(), names: new Map() };
         registries.set(key, registry);
     }
     return registry;
@@ -64,9 +64,9 @@ const joinPath = (prefix: string, path: string): string => {
 
 
 // une fois la route bien enregistrée, on retient son nom pour refuser les doublons
-const rememberName = (registry: Registry, name: string | undefined): void => {
+const rememberName = (registry: Registry, name: string | undefined, path: string): void => {
     if (name !== undefined) {
-        registry.names.add(name);
+        registry.names.set(name, compilePattern(path));
     }
 };
 
@@ -93,7 +93,7 @@ const makeHandle = (entry: Entry, registry: Registry, key: string, method: HttpM
             }
             const finalName = checkName(registry, key, method, path, namePrefix, name);
             entry.name = finalName;
-            rememberName(registry, finalName);
+            rememberName(registry, finalName, path);
             return handle;
         },
     };
@@ -161,7 +161,7 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
         if (!inserted) {
             throw new Error(`Route ${method} ${fullPath} already exists (${describe(key)}).`);
         }
-        rememberName(registry, name);
+        rememberName(registry, name, fullPath);
         return makeHandle(entry, registry, key, method, fullPath, scope.namePrefix);
     }
 
@@ -179,7 +179,7 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
 
     const entry: Entry = { controller, paramNames: [], name, middlewares};
     methods.set(method, entry) // méthods n'est pas une copie de la Map de routes, mais bien une référence. Donc ici ça l'ajoute dans la Map route.
-    rememberName(registry, name);
+    rememberName(registry, name, fullPath);
     return makeHandle(entry, registry, key, method, fullPath, scope.namePrefix);
 };
 
@@ -299,6 +299,54 @@ const resolveRoute = (method: string, path: string, defaultVersion: string): Rou
     return combine([...versioned, ...unversionedTargets].map((target) => 
         withVersion(lookupDynamic(target.registry, method, target.path), target.version)));
 };
+
+
+
+const buildPath = (name: string, segments: Segment[], params: UrlParams): string => {
+    if (segments.length === 0) { // si la route n'a aucun segments c'est que c'est la racine
+        return "/";
+    }
+
+    const parts = segments.map((segment) => {
+        if (segment.kind === "literal") {
+            return encodeURIComponent(segment.value);
+        }
+
+        const raw = Object.hasOwn(params, segment.name) ? params[segment.name] : undefined
+        if (raw === undefined || String(raw) === "") { // si raw est vide
+            throw new Error(`Missing parameter "${segment.name}" for route: "${name}"`)
+        }
+        const value = String(raw);
+
+
+        if(segment.kind === "param") {
+            return encodeURIComponent(value + segment.suffix);
+        }
+        return value.split("/").map(encodeURIComponent).join("/"); 
+    })
+
+    return "/" + parts.join("/");
+}
+
+
+// cherche l'url d'une route depuis son nom, ses params et sa version
+const urlFor = (name: string, params: UrlParams, defaultVersion: string, version: string = defaultVersion): string => {
+    const possibleRegistries = [
+        {registry: registries.get(version), prefix: "/" + version},
+        {registry: version === defaultVersion ? registries.get(DEFAULT_VERSION) : undefined, prefix: "/" + version},
+        {registry: registries.get(UNVERSIONED), prefix: ""},
+    ];
+
+    for (const {registry, prefix} of possibleRegistries) {
+        const segments = registry?.names.get(name);
+        if (segments !== undefined) {
+            const path = buildPath(name, segments, params);
+            return path === "/" ? (prefix === "" ? "/" : prefix) : prefix + path;
+        }
+    }
+    throw new Error(`Unknown route name "${name}"`); 
+};
+
 
 
 

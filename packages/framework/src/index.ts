@@ -1,5 +1,5 @@
 
-export type { AppConfig, Context, Controller, Response, RouteOptions, RouteHandle, GroupOptions, MiddlewareFn, NextFunction, DatabaseAccess } from './types.ts';
+export type { AppConfig, Context, Controller, Response, RouteOptions, RouteHandle, UrlParams, GroupOptions, MiddlewareFn, NextFunction, DatabaseAccess } from './types.ts';
 export type { Kernel, KernelOptions } from './kernel.ts';
 export type { LoggerOptions } from './middleware/logger.ts';
 export type { RateLimiter } from './middleware/rate-limit.ts';

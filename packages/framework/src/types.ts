@@ -191,7 +191,8 @@ export interface Registry {
     dynamicRoutesRoot: RouteNode;
 
 // noms de routes déjà utilisés dans cette version (un nom en double est une erreur au démarrage)
-    names: Set<string>;
+// a chaquue nom on associe ses segments 
+    names: Map<string, Segment[]>
 }
 
 export interface Target {
@@ -203,3 +204,5 @@ export interface Target {
 export interface RouteHandle {
     name: (name: string) => RouteHandle
 }
+
+export type UrlParams = Readonly<Record<string, string | number>>;
