@@ -1,7 +1,8 @@
 import { v } from "@node-project/framework";
-import type { Controller, TransactionContext } from "@node-project/framework";
+import type { Controller, TransactionContext, DatabaseRow, Context } from "@node-project/framework";
 import { id } from "./steps.ts";
 import { MAX_PAGE_SIZE, findComments, findReadableJourney, readPage } from "./comments.ts";
+
 
 const LIST_V1 = ["journeys.id", "journeys.title", "journeys.summary", "journeys.created_at", "journey_stats.steps_count"];
 const LIST_V2 = [...LIST_V1, "journeys.author_id", "journeys.cover_path", "journey_stats.tags", "journeys.updated_at"];
@@ -97,3 +98,12 @@ const saveTags = async (tx: TransactionContext, journeyId: string, tags: string[
         await tx.table("journey_tags").insert(tags.map((name) => ({ journey_id: journeyId, tag: name}))).execute();
     };
 };
+
+
+
+const loadJourney = async (ctx: Context, journeyId: string): Promise<DatabaseRow> => {
+    const journey = await ctx.db.table("journeys").where("id", journeyId).first();
+    const tags = await ctx.db.table("journeys_tags").select("tag").where("journey_id", journeyId).orderBy("tag").get();
+    return { ...journey, tags: tags.map((row) => String(row.tag)) };
+};
+
