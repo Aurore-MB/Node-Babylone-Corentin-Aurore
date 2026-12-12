@@ -1,6 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseClient } from './database/client.ts';
-import type { AuthUser } from './auth/jwt.ts';
+
+// utilisateur authentifié, lu dans le jeton
+export interface AuthUser {
+    readonly id: string;
+    readonly role: string;
+}
 
 /**
  * Contexte reçu par un contrôleur et un middleware 

@@ -1,12 +1,7 @@
 import jwt from 'jsonwebtoken';
 import type { SignOptions } from 'jsonwebtoken';
-import type { AppConfig } from '../types.ts';
+import type { AppConfig, AuthUser } from '../types.ts';
 import { HttpError } from '../errors.ts';
-
-export interface AuthUser {
-    readonly id: string;
-    readonly role: string;
-}
 
 type ExpiresIn = NonNullable<SignOptions['expiresIn']>;
 

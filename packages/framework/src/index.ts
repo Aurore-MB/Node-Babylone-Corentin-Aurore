@@ -15,7 +15,7 @@ export type { ComparisonOperator, SortDirection, FullTextLanguage } from './data
 export type { ResponseFormat, ResponseSerializer } from './types.ts';
 export type { Encoding } from './middleware/compression.ts';
 export type { Upload, UploadedFile } from './storage/upload.ts';
-export type { AuthUser } from './auth/jwt.ts';
+export type { AuthUser } from './types.ts';
 export type { AuthenticateOptions } from './middleware/auth.ts';
 
 export { compose } from './middleware/compose.ts';
