@@ -1,14 +1,16 @@
 import { config } from "./config.ts";
 import { authenticate, bodyParser, compression, cors, createKernel, errorHandler, logger, rateLimit, securityHeaders } from "@node-project/framework";
+import { stats } from "./metrics.ts";
 
 import "./routes.ts"; // un import juste pour éxécuter routes.ts une fois
 
 const limiter = rateLimit();
 
 // middlewares globaux : exécutés dans cet ordre pour CHAQUE requête (y compris 404 et 405)
-// ordre : logger() → securityHeaders → cors → errorHandler → rateLimit → compression → authenticate → bodyParser → router → controller
+// ordre : metrics → logger() → securityHeaders → cors → errorHandler → rateLimit → compression → authenticate → bodyParser → router → controller
 export const kernel = createKernel(config, {
   middlewares: [
+    stats.middleware, // compte toutes les réponses finales (compressées, 429...)
     logger(), // le plus externe : il mesure toute la chaîne et voit le statut final (activable via LOGGER_ENABLED)
     securityHeaders(), // les réponses d'erreur reçoivent aussi les en-têtes
     cors(), // avant errorHandler : les erreurs reçoivent aussi les en-têtes CORS (CORS_ENABLED, CORS_ORIGINS)

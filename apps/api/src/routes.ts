@@ -1,14 +1,32 @@
-import { Router } from "@node-project/framework";
+import { Router, requireRole } from "@node-project/framework";
 import type { Controller } from "@node-project/framework";
 import { addStep, moveStep } from "./steps.ts";
 import { addComment, deleteComment, listComments } from "./comments.ts";
 import { listJourneys, showJourney } from "./journeys.ts";
+import { login, register, showProfile, updateProfile } from "./auth.ts";
+import { listUsers, showAvatar } from "./users.ts";
+import { showMetrics } from "./metrics.ts";
 
 const healthRoute: Controller = () => {
     return {status: 200, body: {status: "ok"}, headers: {}, format: "json"}
 }
 
 Router.get("/health", healthRoute, {version: false});
+Router.get("/metrics", showMetrics, {version: false});
+
+Router.group({prefix: "/auth", name: "auth."}, () => {
+    Router.post("/register", register, {name: "register"});
+    Router.post("/login", login, {name: "login"});
+    Router.get("/me", showProfile, {name: "me"});
+    Router.patch("/me", updateProfile, {name: "me.update"});
+});
+
+Router.get("/users/{userId}/avatar", showAvatar, {name: "users.avatar"});
+
+// 401 si anonyme, 403 si connecté sans le rôle admin
+Router.group({prefix: "/admin", name: "admin.", middlewares: [requireRole("admin")]}, () => {
+    Router.get("/users", listUsers, {name: "users.list"});
+});
 
 Router.get("/journeys", listJourneys, {name: "journeys.list"});
 Router.get("/journeys/{journeyId}", showJourney, {name: "journeys.show"});
