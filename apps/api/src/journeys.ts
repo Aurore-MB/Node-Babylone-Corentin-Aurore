@@ -212,5 +212,5 @@ export const updateJourney: Controller = async (ctx) => {
     if (coverPath !== undefined && typeof current.cover_path === "string") {
         await deleteFile(ctx.config.uploadDir, coverPath); // on supprime l'ancienne cover
     }
-    return {status: 200, body: {journey: await loadJourney(ctx, journey.id)}, headers: {}, format: "json"};
+    return {status: 200, body: {journey: await loadJourney(ctx, journeyId)}, headers: {}, format: "json"};
 };
