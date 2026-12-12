@@ -146,3 +146,20 @@ export const createJourney: Controller = async (ctx) => {
 
     return {status: 201, body: {journey: await loadJourney(ctx, journey.id)}, headers: {}, format: "json"};
 };
+
+
+export const deleteJourney: Controller = async (ctx) => {
+    const userId = requireUser(ctx);
+    const { journeyId } = paramsSchema.parse(ctx.params);
+    const current = await findOwnJourney(ctx, journeyId, userId);
+    const steps = await ctx.db.table("steps").select("photo_path").where("journey_id", journeyId).get();
+
+    await ctx.db.table("journeys").where("id", journeyId).delete().execute();
+
+    for (const file of [current.cover_path, ...steps.map((step) => step.photo_path)]) {
+        if (typeof file === "string") {
+            await deleteFile(ctx.config.uploadDir, file);
+        }
+    }
+    return {status: 204, body: undefined, headers: {}, format: "json"};
+} 
