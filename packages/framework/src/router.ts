@@ -79,7 +79,7 @@ const checkName = (registry: Registry, key: string, method: HttpMethod, path: st
 
     const finalName = namePrefix + name;
     if (registry.names.has(finalName)) {
-        throw new Error (`Route name ${finalName} already exists (${describe(key)})`);
+        throw new Error (`Route name ${finalName} already exists (${describe(key)}).`);
     }
     return finalName;
 }
@@ -89,7 +89,7 @@ const makeHandle = (entry: Entry, registry: Registry, key: string, method: HttpM
     const handle: RouteHandle = {
         name: (name) => {
             if (entry.name !== undefined) { // si il y a déjà une route
-                throw new Error (`Route is already named : "${entry.name}"`);
+                throw new Error (`Route ${method} ${path} is already named : "${entry.name}"`);
             }
             const finalName = checkName(registry, key, method, path, namePrefix, name);
             entry.name = finalName;
