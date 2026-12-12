@@ -128,8 +128,15 @@ export const createJourney: Controller = async (ctx) => {
     const coverPath = cover === undefined ? null : await saveFile(ctx.config.uploadDir, cover);
     const now = new Date();
     
-    const journey = { id: randomUUID(), author_id: userId, title: input.title, summary: input.summary, cover_path: coverPath,
-        visibility: input.visibility, created_at: now, updated_at: now
+    const journey = { 
+        id: randomUUID(), 
+        author_id: userId, 
+        title: input.title, 
+        summary: input.summary, 
+        cover_path: coverPath,
+        visibility: input.visibility, 
+        created_at: now, 
+        updated_at: now
     };
 
     try {
@@ -156,6 +163,7 @@ export const deleteJourney: Controller = async (ctx) => {
 
     await ctx.db.table("journeys").where("id", journeyId).delete().execute();
 
+    // on supprime les fichiers associés au journey
     for (const file of [current.cover_path, ...steps.map((step) => step.photo_path)]) {
         if (typeof file === "string") {
             await deleteFile(ctx.config.uploadDir, file);
@@ -163,3 +171,46 @@ export const deleteJourney: Controller = async (ctx) => {
     }
     return {status: 204, body: undefined, headers: {}, format: "json"};
 } 
+
+export const updateJourney: Controller = async (ctx) => {
+    const userId = requireUser(ctx);
+    const {fields, files} = await parseUpload(ctx);
+    const input = updateSchema.parse(fields); 
+    const tags = readTags(fields) ?? [];
+    const cover = files.find((file) => file.field === "cover");
+    const { journeyId } = paramsSchema.parse(fields);
+
+    const current = await findOwnJourney(ctx, journeyId, userId);
+
+    const coverPath = cover === undefined ? undefined : await saveFile(ctx.config.uploadDir, cover);
+    const now = new Date();
+    
+    const changes = {
+        ...(input.title === undefined ? {} : {title: input.title}),
+        ...(input.summary === undefined ? {} : {summary: input.summary}),
+        ...(input.visibility === undefined ? {} : {visibility: input.visibility}),
+        ...(coverPath === undefined ? {} : {cover_path: coverPath}),
+        updated_at: now,
+    };
+
+    try {
+        await ctx.db.transaction(async (tx) => {
+            await tx.table("journeys").where("id", journeyId).update(changes).execute();
+            // si on a des tags, ils remplacent les anciens
+            if (tags !== undefined) {
+                await tx.table("journey_tags").where("jouerney_id", journeyId).delete().execute() // on supprime les anciens tags
+                await saveTags(tx, journeyId, tags);
+            }
+        });
+    } catch (err: unknown) {
+        if (coverPath !== undefined) {
+            await deleteFile(ctx.config.uploadDir, coverPath);
+        }
+        throw error;
+    }
+
+    if (coverPath !== undefined && typeof current.cover_path === "string") {
+        await deleteFile(ctx.config.uploadDir, coverPath); // on supprime l'ancienne cover
+    }
+    return {status: 200, body: {journey: await loadJourney(ctx, journey.id)}, headers: {}, format: "json"};
+};
