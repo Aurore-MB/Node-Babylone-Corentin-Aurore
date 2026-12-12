@@ -35,8 +35,8 @@ Router.group({version: "v2"}, () => {
     Router.get("/journeys/{journeyId}", showJourney, {name: "journeys.show"});
 });
 
-Router.post("/journeys/{journeyId}/steps", addStep, {name: "steps.add"});
-Router.patch("/journeys/{journeyId}/steps/{stepId}/position", moveStep, {name: "steps.move"});
+Router.post("/journeys/{journeyId}/steps", addStep).name("steps.add");
+Router.patch("/journeys/{journeyId}/steps/{stepId}/position", moveStep).name("steps.move");
 
 Router.post("/journeys/{journeyId}/comments", addComment, {name: "comments.add"});
 Router.get("/journeys/{journeyId}/comments", listComments, {name: "comments.list"});

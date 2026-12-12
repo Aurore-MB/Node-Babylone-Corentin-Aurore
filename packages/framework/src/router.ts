@@ -1,6 +1,6 @@
 import { compilePattern, splitRequestPath } from './pattern.ts';
 import { createNode, findRoute, insertRoute } from './trie.ts';
-import type { Controller, Entry, GroupOptions, GroupScope, Registry, HttpMethod, RouteOptions, RouteMatch, RouteNode, Target } from './types.ts';
+import type { Controller, Entry, GroupOptions, GroupScope, Registry, Segment, UrlParams, HttpMethod, RouteOptions, RouteHandle, RouteMatch, RouteNode, Target } from './types.ts';
 
 
 const UNVERSIONED = "@unversioned"; // on veut pouvoir avoir des routes non versionnées, comme /health par exemple
@@ -23,7 +23,7 @@ const currentScope = (): GroupScope => groupStack.at(-1) ?? ROOT_SCOPE;
 const registryFor = (key: string): Registry => {
     let registry = registries.get(key); // on récupère le registry avec la clé dans la map registries
     if (registry === undefined) { // si le registry associé à cette ckey n'existe pas alors on le crée et on l'ajoute dans registries
-        registry = { staticRoutesMap: new Map(), dynamicRoutesRoot: createNode(), names: new Set() };
+        registry = { staticRoutesMap: new Map(), dynamicRoutesRoot: createNode(), names: new Map() };
         registries.set(key, registry);
     }
     return registry;
@@ -64,11 +64,44 @@ const joinPath = (prefix: string, path: string): string => {
 
 
 // une fois la route bien enregistrée, on retient son nom pour refuser les doublons
-const rememberName = (registry: Registry, name: string | undefined): void => {
+const rememberName = (registry: Registry, name: string | undefined, path: string): void => {
     if (name !== undefined) {
-        registry.names.add(name);
+        registry.names.set(name, compilePattern(path));
     }
 };
+
+
+// valide le nom d'une route et renvoie le nom entier avec prefixe + nom
+const checkName = (registry: Registry, key: string, method: HttpMethod, path: string, namePrefix: string, name: string): string => {
+    if (name.trim() === "") {
+        throw new Error (`Route ${method} ${path}: name cannot be empty`)
+    }
+
+    const finalName = namePrefix + name;
+    if (registry.names.has(finalName)) {
+        throw new Error (`Route name ${finalName} already exists (${describe(key)}).`);
+    }
+    return finalName;
+}
+
+
+const makeHandle = (entry: Entry, registry: Registry, key: string, method: HttpMethod, path: string, namePrefix: string): RouteHandle => {
+    const handle: RouteHandle = {
+        name: (name) => {
+            if (entry.name !== undefined) { // si il y a déjà une route
+                throw new Error (`Route ${method} ${path} is already named : "${entry.name}"`);
+            }
+            const finalName = checkName(registry, key, method, path, namePrefix, name);
+            entry.name = finalName;
+            rememberName(registry, finalName, path);
+            return handle;
+        },
+    };
+    return handle;
+}
+
+
+
 
 
 // transforme une Entry trouvée en résultat "found" (même forme pour les routes statiques et dynamiques)
@@ -85,7 +118,7 @@ const found = (entry: Entry, params: Record<string, string>): RouteMatch => {
 
 
 // ajoute une route dans la map 'routes'.
-const addRoute = (method: HttpMethod, path: string, controller: Controller, options: RouteOptions = {}): void => {
+const addRoute = (method: HttpMethod, path: string, controller: Controller, options: RouteOptions = {}): RouteHandle => {
 
     if (!path.startsWith("/")) { // si le chemin ne commence pas par /
         throw new Error(`Route ${path} must start with "/"`);
@@ -110,13 +143,7 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
     // LE NOM DE LA ROUTE (FACULTATIF) DOIT ETRE NON VIDE ET UNIQUE DANS SA VERSION
     // on vérifie AVANT d'enregistrer la route, pour ne rien ranger si le nom est refusé
     // le nom final = préfixes de nom des groupes + nom de la route (une route sans nom reste sans nom)
-    if (options.name !== undefined && options.name.trim() === "") {
-        throw new Error(`Route ${method} ${fullPath}: name cannot be empty`);
-    }
-    const name = options.name === undefined ? undefined : scope.namePrefix + options.name;
-    if (name !== undefined && registry.names.has(name)) {
-        throw new Error(`Route name "${name}" already exists (${describe(key)}).`);
-    }
+    const name = options.name === undefined ? undefined : checkName(registry, key, method, fullPath, scope.namePrefix, options.name);
 
     // ordre exigé : middlewares des groupes (externe → interne), puis ceux de la route
     const middlewares = [...scope.middlewares, ...(options.middlewares ?? [])];
@@ -129,12 +156,13 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
         // et flatMap met ces listes bout à bout pour les avoir dand l'ordre.
         const paramNames = segments.flatMap((segment) => segment.kind === "literal" ? [] : [segment.name]);
 
-        const inserted = insertRoute(registry.dynamicRoutesRoot, segments, method, { controller, paramNames, name, middlewares }) // range la route dans l'abre et renvoie flase si la route existe déjà
+        const entry: Entry = {controller, paramNames, name, middlewares};
+        const inserted = insertRoute(registry.dynamicRoutesRoot, segments, method, entry); // range la route dans l'abre et renvoie flase si la route existe déjà
         if (!inserted) {
             throw new Error(`Route ${method} ${fullPath} already exists (${describe(key)}).`);
         }
-        rememberName(registry, name);
-        return;
+        rememberName(registry, name, fullPath);
+        return makeHandle(entry, registry, key, method, fullPath, scope.namePrefix);
     }
 
     let methods = registry.staticRoutesMap.get(fullPath); // on recupere la Map des méthodes de ce chemin (undefined si il n'y en a pas)
@@ -149,8 +177,10 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
         throw new Error(`Route ${method} ${fullPath} already exists (${describe(key)}).`); // on la refuse
     }
 
-    methods.set(method, { controller, paramNames: [], name, middlewares }) // méthods n'est pas une copie de la Map de routes, mais bien une référence. Donc ici ça l'ajoute dans la Map route. 
-    rememberName(registry, name);
+    const entry: Entry = { controller, paramNames: [], name, middlewares};
+    methods.set(method, entry) // méthods n'est pas une copie de la Map de routes, mais bien une référence. Donc ici ça l'ajoute dans la Map route.
+    rememberName(registry, name, fullPath);
+    return makeHandle(entry, registry, key, method, fullPath, scope.namePrefix);
 };
 
 
@@ -272,6 +302,54 @@ const resolveRoute = (method: string, path: string, defaultVersion: string): Rou
 
 
 
+const buildPath = (name: string, segments: Segment[], params: UrlParams): string => {
+    if (segments.length === 0) { // si la route n'a aucun segments c'est que c'est la racine
+        return "/";
+    }
+
+    const parts = segments.map((segment) => {
+        if (segment.kind === "literal") {
+            return encodeURIComponent(segment.value);
+        }
+
+        const raw = Object.hasOwn(params, segment.name) ? params[segment.name] : undefined
+        if (raw === undefined || String(raw) === "") { // si raw est vide
+            throw new Error(`Missing parameter "${segment.name}" for route: "${name}"`)
+        }
+        const value = String(raw);
+
+
+        if(segment.kind === "param") {
+            return encodeURIComponent(value + segment.suffix);
+        }
+        return value.split("/").map(encodeURIComponent).join("/"); 
+    })
+
+    return "/" + parts.join("/");
+}
+
+
+// cherche l'url d'une route depuis son nom, ses params et sa version
+const urlFor = (name: string, params: UrlParams, defaultVersion: string, version: string = defaultVersion): string => {
+    const possibleRegistries = [
+        {registry: registries.get(version), prefix: "/" + version},
+        {registry: version === defaultVersion ? registries.get(DEFAULT_VERSION) : undefined, prefix: "/" + version},
+        {registry: registries.get(UNVERSIONED), prefix: ""},
+    ];
+
+    for (const {registry, prefix} of possibleRegistries) {
+        const segments = registry?.names.get(name);
+        if (segments !== undefined) {
+            const path = buildPath(name, segments, params);
+            return path === "/" ? (prefix === "" ? "/" : prefix) : prefix + path;
+        }
+    }
+    throw new Error(`Unknown route name "${name}"`); 
+};
+
+
+
+
 // fonction pour vider les registries qui stockent les routes. C'est pour les tests car chaque test doit etre indépendant.
 const clearRoutes = (): void => {
     registries.clear();
@@ -314,23 +392,25 @@ const addGroup = (options: GroupOptions, routes: () => void): void => {
 
 
 const declare = (method: HttpMethod) => 
-    (path: string, controller: Controller, options?: RouteOptions): void => 
+    (path: string, controller: Controller, options?: RouteOptions): RouteHandle => 
         addRoute(method, path, controller, options)
 
 
 // les 7 méthodes que l'app peut appeler :
-// .clear --> Vide les registres qui contiennent les routes
-// .group --> Regroupe des routes sous un préfixe de chemin, un préfixe de nom, des middlewares et une version
+// .clear   --> Vide les registres qui contiennent les routes
+// .group   --> Regroupe des routes sous un préfixe de chemin, un préfixe de nom, des middlewares et une version
 // .resolve --> Trouve la route d'une requete et renvoie un RouteMatch avec son Controller et ses params ou bien 404 ou 405.
-// .get --> ajoute une Route de method GET
-// .post --> ajoute une Route de method POST
-// .put --> ajoute une Route de method PUT
-// .patch --> ajoute une Route de method PATCH
-// .delete --> ajoute une Route de method DELETE
+// .url     --> Génère l'URL d'une route à partir de son nom et de ses paramètres
+// .get     --> ajoute une Route de method GET
+// .post    --> ajoute une Route de method POST
+// .put     --> ajoute une Route de method PUT
+// .patch   --> ajoute une Route de method PATCH
+// .delete  --> ajoute une Route de method DELETE
 export const Router = {
     clear: clearRoutes,
     group: addGroup,
     resolve: resolveRoute,
+    url: urlFor,
     get: declare("GET"),
     post: declare("POST"),
     put: declare("PUT"),
