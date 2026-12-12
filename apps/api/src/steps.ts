@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { HttpError, ValidationError, deleteFile, parseUpload, saveFile, v } from "@node-project/framework";
+import { HttpError, ValidationError, deleteFile, parseUpload, saveFile, unauthorized, v } from "@node-project/framework";
 import type { Context, Controller, TransactionContext } from "@node-project/framework";
 
 export const id = v.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -16,7 +16,7 @@ const moveBodySchema = v.object({ position });
 
 export function requireUser(ctx: Context): string {
     if (ctx.user === undefined) {
-        throw new HttpError(401, "UNAUTHORIZED", "Authentication required");
+        throw unauthorized("Authentication required");
     }
     return ctx.user.id;
 }
