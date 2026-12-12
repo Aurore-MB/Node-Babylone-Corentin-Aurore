@@ -16,3 +16,16 @@ export const showCover: Controller = async (ctx) => {
 
     return serveFile(ctx.config.uploadDir, journey.cover_path);
 };
+
+
+export const showStepPhoto: Controller = async (ctx) => {
+    const { journeyId, stepId } = photoParamsScheam.parse(ctx.params);
+    await findReadableJourney(ctx, journeyId);
+    const step = await ctx.db.table("steps").select("photo_path").where("id", stepId).where("journey_id", journeyId).first();
+
+    if (step === undefined) {
+        throw new HttpError(404, "NOT_FOUND", "Step not found");
+    }
+
+    return serveFile(ctx.config.uploadDir, String(step.photo_path));
+};
