@@ -1,110 +1,39 @@
-# Lancement : docker compose --env-file .env.production -f compose.production.yaml up -d --build --wait
-# --env-file : les ${...} ci-dessous (DOMAIN, ACME_EMAIL) sont lus dans .env.production
-# --wait : la commande échoue si un healthcheck n'est pas bon au démarrage
 services:
-  traefik:
-    image: traefik:v3.7.16
-    container_name: traefik
+  postgres:
+    image: postgres:17
     restart: unless-stopped
-    command:
-      - "--api.insecure=false"
-      - "--api.dashboard=false"
-      - "--providers.docker=true"
-      - "--providers.docker.exposedbydefault=false"
-      - "--entrypoints.web.address=:80"
-      - "--entrypoints.websecure.address=:443"
-      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
-      - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?required}"
-      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
-    ports:
-      - "80:80"
-      - "443:443"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_DB: ${POSTGRES_DB:?required}
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./letsencrypt:/letsencrypt
-    deploy:
-      resources:
-        limits:
-          cpus: '0.5'
-          memory: 256M
+      - postgres_data:/var/lib/postgresql/data
+      - ./apps/api/sql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   node:
     build:
       context: .
       dockerfile: Dockerfile
       target: production
-    container_name: project
     restart: unless-stopped
     env_file: .env.production
-    environment:
-      # l'API n'expose aucun port : elle n'est joignable que par Traefik, on peut donc croire son X-Forwarded-For
-      TRUST_PROXY: "true"
-      # dossier créé par le Dockerfile, monté sur le volume uploads_data
-      UPLOAD_DIR: /home/node/uploads
+    ports:
+      - "127.0.0.1:8001:8000"
     volumes:
       - uploads_data:/home/node/uploads
     depends_on:
       postgres:
-        condition: service_healthy # l'API ne démarre qu'une fois la base prête
-    # > SHUTDOWN_TIMEOUT du kernel (8 s) : le temps de finir les requêtes et de fermer la base avant SIGKILL
-    stop_grace_period: 15s
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "sh", "-c", "curl -f http://localhost:8000/health || exit 1"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 10s
       timeout: 5s
-      retries: 3
-      start_period: 10s
-    labels:
-      - traefik.enable=true
-      # Production domain (HTTPS)
-      - traefik.http.routers.node-https.rule=Host(`${DOMAIN:?required}`)
-      - traefik.http.routers.node-https.entrypoints=websecure
-      - traefik.http.routers.node-https.tls=true
-      - traefik.http.routers.node-https.tls.certresolver=letsencrypt
-      - traefik.http.routers.node-https.service=node-service
-      # Production domain (HTTP -> HTTPS redirect)
-      - traefik.http.routers.node-http-redirect.rule=Host(`${DOMAIN:?required}`)
-      - traefik.http.routers.node-http-redirect.entrypoints=web
-      - traefik.http.routers.node-http-redirect.middlewares=redirect-to-https
-      - traefik.http.routers.node-http-redirect.service=node-service
-      # Local development (localhost)
-      - traefik.http.routers.node-local.rule=Host(`localhost`)
-      - traefik.http.routers.node-local.entrypoints=web
-      - traefik.http.routers.node-local.service=node-service
-      # Service configuration
-      - traefik.http.services.node-service.loadbalancer.server.port=8000
-      # Middleware for HTTPS redirect
-      - traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https
-    deploy:
-      resources:
-        limits:
-          cpus: '0.5'
-          memory: 512M
-
-  postgres:
-    image: postgres:17
-    container_name: postgres
-    restart: unless-stopped
-    # seulement ces 3 variables (pas tout .env.production : la base n'a pas à connaître JWT_SECRET)
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:?required}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
-      POSTGRES_DB: ${POSTGRES_DB:?required}
-    # pas de "ports:" : la base n'est joignable que par les conteneurs de ce compose
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      # scripts exécutés au premier démarrage seulement (volume vide), dans l'ordre 01_, 02_...
-      - ./apps/api/sql:/docker-entrypoint-initdb.d:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
-      interval: 5s
-      timeout: 5s
       retries: 5
-    deploy:
-      resources:
-        limits:
-          cpus: '0.5'
-          memory: 512M
 
 volumes:
   postgres_data:
