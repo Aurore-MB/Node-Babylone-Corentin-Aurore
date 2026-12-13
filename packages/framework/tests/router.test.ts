@@ -56,9 +56,9 @@ describe('Router — nom et middlewares de route', () => {
         Router.get('/journeys', controller, { name: 'journeys.index' });
 
         expect(() => Router.get('/journeys/{id}', controller, { name: 'journeys.index' }))
-            .toThrow('Route name "journeys.index" already exists (default version).');
+            .toThrow('Route name journeys.index already exists (default version).');
         expect(() => Router.post('/other', controller, { name: 'journeys.index' }))
-            .toThrow('Route name "journeys.index" already exists (default version).');
+            .toThrow('Route name journeys.index already exists (default version).');
     });
 
     it('le refus du nom en double ne range PAS la route', () => {
@@ -195,7 +195,7 @@ describe('Router.group — groupes de routes (§2.3)', () => {
 
         expect(() => Router.group({ prefix: '/trips', name: 'journeys.' }, () => {
             Router.get('/', controller, { name: 'index' });
-        })).toThrow('Route name "journeys.index" already exists (default version).');
+        })).toThrow('Route name journeys.index already exists (default version).');
     });
 
     it('refuse un préfixe mal formé', () => {
