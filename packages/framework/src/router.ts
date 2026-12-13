@@ -20,6 +20,8 @@ const groupStack: GroupScope[] = [];
 const currentScope = (): GroupScope => groupStack.at(-1) ?? ROOT_SCOPE;
 
 // récupérer le registre depuis une clé, ou le créer si il n'existe pas
+// UN REGISTRE N'EXISTE QU'A PARTIR DU MOMENT OU UNE ROUTE Y EST DECLAREE
+// LA CLÉ C'EST LA VERSION
 const registryFor = (key: string): Registry => {
     let registry = registries.get(key); // on récupère le registry avec la clé dans la map registries
     if (registry === undefined) { // si le registry associé à cette ckey n'existe pas alors on le crée et on l'ajoute dans registries
@@ -31,6 +33,8 @@ const registryFor = (key: string): Registry => {
 
 
 // facilite les messages d'erreurs
+// @DEFAULT devient default version
+// @UNVERSIONED devient no version
 const describe = (key: string): string => {
     if (key === UNVERSIONED) {
         return "no version";
@@ -72,6 +76,7 @@ const rememberName = (registry: Registry, name: string | undefined, path: string
 
 
 // valide le nom d'une route et renvoie le nom entier avec prefixe + nom
+// pour que le nom soit validé il ne doit pas etre vide ET ne doit pas déjà exister dans ce registre
 const checkName = (registry: Registry, key: string, method: HttpMethod, path: string, namePrefix: string, name: string): string => {
     if (name.trim() === "") {
         throw new Error (`Route ${method} ${path}: name cannot be empty`)
@@ -120,13 +125,16 @@ const found = (entry: Entry, params: Record<string, string>): RouteMatch => {
 // ajoute une route dans la map 'routes'.
 const addRoute = (method: HttpMethod, path: string, controller: Controller, options: RouteOptions = {}): RouteHandle => {
 
+    // ON REFUSE UN CHEMIN QUI NE COMMENCE PAS PAR "/""
     if (!path.startsWith("/")) { // si le chemin ne commence pas par /
         throw new Error(`Route ${path} must start with "/"`);
     }
 
     // LA ROUTE HÉRITE DE SES GROUPES : préfixe de chemin, préfixe de nom, middlewares, version
+    // ON CALCULE LE CHEMIN COMPLET EN PRENANT EN COMPTE LE GROUPE COURANT
     const scope = currentScope();
     const fullPath = joinPath(scope.prefix, path);
+
 
     // la version de la route l'emporte sur celle du groupe ; sans les deux, c'est la version par défaut
     const version = options.version !== undefined ? options.version : scope.version;
@@ -138,6 +146,8 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
     // SAUF SI C'EST undefined, dans ce cas la on prend la version par defaut
     const key = version === false ? UNVERSIONED : version ?? DEFAULT_VERSION
 
+
+    // ON RECUPERE LE REGISTRY QUI CORREPOND A LA VERSION 
     const registry = registryFor(key);
 
     // LE NOM DE LA ROUTE (FACULTATIF) DOIT ETRE NON VIDE ET UNIQUE DANS SA VERSION
@@ -148,16 +158,22 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
     // ordre exigé : middlewares des groupes (externe → interne), puis ceux de la route
     const middlewares = [...scope.middlewares, ...(options.middlewares ?? [])];
 
+
+    // MTN ON AJOUTE LA ROUTE   
+    // D'ABORD SI ELLE EST DYNAMIQUE
     if (fullPath.includes("{") || fullPath.includes("}")) { // si la route contient { ou } alors c'est une route dynamique
         const segments = compilePattern(fullPath); // on découpe le path en différents segments
 
+        // ici on stocke les parametres donc :
         // si c'est literal (donc pas un param) on met une liste vide
         // sinon on met son nom
         // et flatMap met ces listes bout à bout pour les avoir dand l'ordre.
         const paramNames = segments.flatMap((segment) => segment.kind === "literal" ? [] : [segment.name]);
 
         const entry: Entry = {controller, paramNames, name, middlewares};
-        const inserted = insertRoute(registry.dynamicRoutesRoot, segments, method, entry); // range la route dans l'abre et renvoie flase si la route existe déjà
+
+        // range la route dans l'abre et renvoie flase si la route existe déjà
+        const inserted = insertRoute(registry.dynamicRoutesRoot, segments, method, entry); 
         if (!inserted) {
             throw new Error(`Route ${method} ${fullPath} already exists (${describe(key)}).`);
         }
@@ -165,6 +181,8 @@ const addRoute = (method: HttpMethod, path: string, controller: Controller, opti
         return makeHandle(entry, registry, key, method, fullPath, scope.namePrefix);
     }
 
+
+    // ICI ON EST SUR QUE C'EST UNE ROUTE STATIQUE
     let methods = registry.staticRoutesMap.get(fullPath); // on recupere la Map des méthodes de ce chemin (undefined si il n'y en a pas)
 
     if (methods === undefined) { // si la route n'a aucune méthode associée dans la map de routes
@@ -238,7 +256,8 @@ const withVersion = (match: RouteMatch, version: string | undefined): RouteMatch
     return match.kind === 'found' ? {...match, version } : match;
 }
 
-
+// renvoie un tableau car pour les routes avec la version par défaut il faut chercher dans deux registres
+// Si la version par défaut c'est v1 alors on cherche dans le registre DEFAULT et le registre v1
 const versionedTargets = (path: string, defaultVersion: string): Target[] => {
     // exec renvoie un tableau :
     // parts[0] vaut la chaine entière sans le découpage
@@ -390,7 +409,9 @@ const addGroup = (options: GroupOptions, routes: () => void): void => {
     }
 };
 
-
+// declare("GET")
+// RENVOIE UNE FONCTION AVEC (path, controller, options)
+// QUI APPELLE addRoute("GET"........)
 const declare = (method: HttpMethod) => 
     (path: string, controller: Controller, options?: RouteOptions): RouteHandle => 
         addRoute(method, path, controller, options)

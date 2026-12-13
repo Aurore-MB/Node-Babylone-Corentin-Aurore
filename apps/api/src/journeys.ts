@@ -86,7 +86,7 @@ const updateSchema = v.object({title: title.optional(), summary: summary.optiona
 // SI on donne "Moto, Irlande, Dublin, ferry" 
 // ALORS on a ["dublin", "ferry", "irlande", "moto"]
 const readTags = (fields: Record<string, string>): string[] | undefined => {
-    if (fields.tag === undefined) {
+    if (fields.tags === undefined) {
         return undefined;
     }
     const names = [...new Set(fields.tags.split(",").map((name) => name.trim().toLowerCase()).filter((name) => name !== ""))];
@@ -105,7 +105,7 @@ const saveTags = async (tx: TransactionContext, journeyId: string, tags: string[
 
 const loadJourney = async (ctx: Context, journeyId: string): Promise<DatabaseRow> => {
     const journey = await ctx.db.table("journeys").where("id", journeyId).first();
-    const tags = await ctx.db.table("journeys_tags").select("tag").where("journey_id", journeyId).orderBy("tag").get();
+    const tags = await ctx.db.table("journey_tags").select("tag").where("journey_id", journeyId).orderBy("tag").get();
     return { ...journey, tags: tags.map((row) => String(row.tag)) };
 };
 
@@ -148,7 +148,7 @@ export const createJourney: Controller = async (ctx) => {
         if (coverPath !== null) {
             await deleteFile(ctx.config.uploadDir, coverPath); // on ne veut pas que le fichier existe si l'INSERt à écouher
         }
-        throw error;
+        throw err;
     }
 
     return {status: 201, body: {journey: await loadJourney(ctx, journey.id)}, headers: {}, format: "json"};
@@ -206,7 +206,7 @@ export const updateJourney: Controller = async (ctx) => {
         if (coverPath !== undefined) {
             await deleteFile(ctx.config.uploadDir, coverPath);
         }
-        throw error;
+        throw err;
     }
 
     if (coverPath !== undefined && typeof current.cover_path === "string") {
