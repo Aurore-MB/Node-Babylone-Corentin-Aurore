@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import http from 'node:http';
+import { Socket } from 'node:net';
 import { Readable } from 'node:stream';
 import { createKernel, createRequestHandler } from '../src/kernel.ts';
 import { Router } from '../src/router.ts';
 import { logger } from '../src/middleware/logger.ts';
-import type { MiddlewareFn } from '../src/types.ts';
+import type { Context, MiddlewareFn } from '../src/types.ts';
 import { fakeDb, makeTestConfig } from './helpers/fake-context.ts';
 
 const database = vi.hoisted(() => ({ connect: vi.fn(), close: vi.fn() }));
@@ -42,6 +43,8 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
+    process.exitCode = undefined;
 });
 
 describe('kernel — chaîne de middlewares', () => {
@@ -373,6 +376,106 @@ describe('kernel — démarrage et arrêt', () => {
         await kernel.stop();
 
         expect(database.close).not.toHaveBeenCalled();
+    });
+});
+
+describe('kernel — arrêt forcé et signaux du système', () => {
+    const sendSignal = (signal: NodeJS.Signals) => process.listeners(signal).at(-1)?.(signal);
+
+    it('refuse de démarrer si le port est déjà pris ; stop() nettoie quand même', async () => {
+        const busy = await startTestServer();
+        const cleanup = vi.fn();
+        const kernel = createKernel(makeTestConfig({ port: Number(new URL(busy.url).port) }), { onStop: [cleanup] });
+
+        await expect(kernel.start()).rejects.toThrow('EADDRINUSE');
+        await expect(kernel.stop()).rejects.toThrow('Server is not running');
+        await busy.close();
+
+        expect(cleanup).toHaveBeenCalledOnce();
+        expect(database.close).toHaveBeenCalledOnce();
+    });
+
+    it('coupe de force une requête encore en cours après 8 secondes', async () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const free = await startTestServer();
+        await free.close();
+        const requestReceived = new Promise<void>((resolve) => {
+            Router.get('/slow', () => {
+                resolve();
+                return new Promise<never>(() => {});
+            });
+        });
+        const kernel = createKernel(makeTestConfig({ port: Number(new URL(free.url).port) }));
+        await kernel.start();
+        const clientError = new Promise<Error>((resolve) => http.get(`${free.url}/v1/slow`).on('error', resolve));
+        await requestReceived;
+
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const stopping = kernel.stop();
+        await vi.advanceTimersByTimeAsync(7999);
+        expect(warn).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        await stopping;
+
+        expect(warn).toHaveBeenCalledWith('timeout : force close');
+        expect((await clientError).message).toBe('socket hang up');
+        expect(database.close).toHaveBeenCalledOnce();
+    });
+
+    it.each(['SIGTERM', 'SIGINT'] as const)('%s : arrête le serveur, retire les écouteurs et pose le code de sortie 0', async (signal) => {
+        const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+        const listenersBefore = process.listenerCount(signal);
+        const kernel = createKernel(makeTestConfig());
+
+        await kernel.start();
+        expect(process.listenerCount(signal)).toBe(listenersBefore + 1);
+        await sendSignal(signal);
+
+        expect(log).toHaveBeenCalledWith(`${signal} : server closing`);
+        expect(log).toHaveBeenCalledWith('Server shutdown');
+        expect(database.close).toHaveBeenCalledOnce();
+        expect(process.listenerCount(signal)).toBe(listenersBefore);
+        expect(process.exitCode).toBe(0);
+    });
+
+    it('signal reçu mais arrêt en échec : journalise l\'erreur et pose le code de sortie 1', async () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const closeError = new Error('database close failed');
+        database.close.mockRejectedValue(closeError);
+        const kernel = createKernel(makeTestConfig());
+
+        await kernel.start();
+        await sendSignal('SIGTERM');
+
+        expect(errorLog).toHaveBeenCalledWith(closeError);
+        expect(process.exitCode).toBe(1);
+    });
+});
+
+describe('kernel — valeurs par défaut du contexte', () => {
+    it('une route sans version reçoit la version par défaut de la config dans ctx.apiVersion', async () => {
+        Router.get('/health', (ctx) => ({ status: 200, body: { version: ctx.apiVersion }, headers: {}, format: 'json' }), { version: false });
+        const app = await startTestServer();
+
+        const res = await fetch(`${app.url}/health`);
+        await app.close();
+
+        expect(await res.json()).toEqual({ version: 'v1' });
+    });
+
+    it('une requête sans méthode ni URL est traitée comme GET /', async () => {
+        const controller = vi.fn((_ctx: Context) => ({ status: 200, body: {}, headers: {}, format: 'json' }));
+        Router.get('/', controller, { version: false });
+        const req = new http.IncomingMessage(new Socket());
+        req.url = undefined;
+        const res = new http.ServerResponse(req);
+
+        await createRequestHandler(makeTestConfig(), fakeDb)(req, res);
+
+        expect(res.statusCode).toBe(200);
+        expect(controller).toHaveBeenCalledWith(expect.objectContaining({ method: 'GET', path: '/' }));
     });
 });
 

@@ -200,6 +200,13 @@ describe('compression — corps en flux (stream)', () => {
         expect(gunzipSync(await readAll(streamOf(ctx))).toString()).toBe(bigText);
     });
 
+    it('deflate : le flux est compressé avec l\'algorithme choisi par le client', async () => {
+        const ctx = await run({ status: 200, body: Readable.from([bigText]), headers: {}, format: 'text' }, 'deflate');
+
+        expect(ctx.response?.headers['content-encoding']).toBe('deflate');
+        expect(inflateSync(await readAll(streamOf(ctx))).toString()).toBe(bigText);
+    });
+
     it('Content-Length annoncé sous le seuil : flux laissé tel quel', async () => {
         const source = Readable.from(['petit']);
         const ctx = await run({ status: 200, body: source, headers: { 'content-length': '5' }, format: 'text' }, 'gzip');
