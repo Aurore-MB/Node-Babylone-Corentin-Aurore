@@ -223,3 +223,133 @@ describe('Router.group — groupes de routes (§2.3)', () => {
         expect(resolveFound('GET', '/v1/x').middlewares).toEqual([]);
     });
 });
+
+describe('Router — déclaration et recherche des routes', () => {
+    it('la route "/" répond à la racine de sa version', () => {
+        Router.get('/', controller, { name: 'home' });
+
+        expect(Router.resolve('GET', '/v1', 'v1')).toMatchObject({ kind: 'found', name: 'home', version: 'v1' });
+        expect(Router.resolve('GET', '/v1/', 'v1')).toMatchObject({ kind: 'found', name: 'home' });
+        expect(Router.resolve('GET', '/', 'v1').kind).toBe('not-found');
+    });
+
+    it.each([
+        [undefined, 'default version'],
+        ['v2', 'v2'],
+        [false, 'no version'],
+    ] as const)('refuse une route statique ou dynamique déjà déclarée (version : %s)', (version, label) => {
+        Router.get('/ping', controller, { version });
+        Router.get('/users/{id}', controller, { version });
+
+        expect(() => Router.get('/ping', controller, { version })).toThrow(`Route GET /ping already exists (${label}).`);
+        expect(() => Router.get('/users/{userId}', controller, { version })).toThrow(`Route GET /users/{userId} already exists (${label}).`);
+        expect(() => Router.post('/ping', controller, { version })).not.toThrow();
+    });
+
+    it('refuse une version de route mal formée', () => {
+        expect(() => Router.get('/ping', controller, { version: '2' })).toThrow('Route GET /ping: invalid version "2" (expected v1, v2...)');
+    });
+
+    it('405 sur une route dynamique : liste les méthodes autorisées, triées', () => {
+        Router.put('/users/{id}', controller);
+        Router.get('/users/{id}', controller);
+
+        expect(Router.resolve('DELETE', '/v1/users/7', 'v1')).toEqual({ kind: 'method-not-allowed', allowed: ['GET', 'PUT'] });
+    });
+
+    it('404 si le chemin de la requête contient un % mal formé', () => {
+        Router.get('/files/{name}', controller);
+
+        expect(Router.resolve('GET', '/v1/files/%E0%A4%A', 'v1')).toEqual({ kind: 'not-found' });
+    });
+});
+
+describe('Router — nommer une route après sa déclaration avec .name()', () => {
+    it('nomme la route, en appliquant le préfixe de nom du groupe', () => {
+        Router.get('/ping', controller).name('ping');
+        Router.group({ prefix: '/journeys', name: 'journeys.' }, () => {
+            Router.get('/{id}', controller).name('show');
+        });
+
+        expect(Router.resolve('GET', '/v1/ping', 'v1')).toMatchObject({ kind: 'found', name: 'ping' });
+        expect(Router.resolve('GET', '/v1/journeys/7', 'v1')).toMatchObject({ kind: 'found', name: 'journeys.show' });
+        expect(Router.url('journeys.show', { id: 7 }, 'v1')).toBe('/v1/journeys/7');
+    });
+
+    it('renvoie le même objet, pour enchaîner les appels', () => {
+        const handle = Router.get('/ping', controller);
+
+        expect(handle.name('ping')).toBe(handle);
+    });
+
+    it('refuse de nommer deux fois la même route', () => {
+        const handle = Router.get('/ping', controller, { name: 'ping' });
+
+        expect(() => handle.name('pong')).toThrow('Route GET /ping is already named : "ping"');
+    });
+
+    it('refuse un nom vide ou déjà utilisé', () => {
+        Router.get('/ping', controller, { name: 'ping' });
+        const handle = Router.get('/pong', controller);
+
+        expect(() => handle.name(' ')).toThrow('Route GET /pong: name cannot be empty');
+        expect(() => handle.name('ping')).toThrow('Route name ping already exists (default version).');
+    });
+});
+
+describe('Router.url — génère une URL depuis le nom d\'une route', () => {
+    it('route statique : ajoute la version et encode les caractères spéciaux', () => {
+        Router.get('/journeys', controller, { name: 'journeys.index' });
+        Router.get('/mes carnets', controller, { name: 'notebooks' });
+
+        expect(Router.url('journeys.index', {}, 'v1')).toBe('/v1/journeys');
+        expect(Router.url('notebooks', {}, 'v1')).toBe('/v1/mes%20carnets');
+    });
+
+    it('route dynamique : remplace les paramètres (texte ou nombre) et les encode', () => {
+        Router.get('/journeys/{journeyId}/steps/{stepId}', controller, { name: 'steps.show' });
+        Router.get('/exports/{name}.json', controller, { name: 'exports.show' });
+
+        expect(Router.url('steps.show', { journeyId: 3, stepId: '9' }, 'v1')).toBe('/v1/journeys/3/steps/9');
+        expect(Router.url('exports.show', { name: 'mon carnet' }, 'v1')).toBe('/v1/exports/mon%20carnet.json');
+    });
+
+    it('wildcard : garde les "/" de la valeur et encode chaque morceau', () => {
+        Router.get('/uploads/{path*}', controller, { name: 'uploads.show' });
+
+        expect(Router.url('uploads.show', { path: '2026/05/ma photo.png' }, 'v1')).toBe('/v1/uploads/2026/05/ma%20photo.png');
+    });
+
+    it('route racine : "/" sans version, "/v1" avec version', () => {
+        Router.get('/', controller, { name: 'home' });
+        Router.get('/', controller, { name: 'root', version: false });
+        Router.get('/health', controller, { name: 'health', version: false });
+
+        expect(Router.url('home', {}, 'v1')).toBe('/v1');
+        expect(Router.url('root', {}, 'v1')).toBe('/');
+        expect(Router.url('health', {}, 'v1')).toBe('/health');
+    });
+
+    it('utilise la version par défaut, ou celle demandée en 4e argument', () => {
+        Router.get('/journeys', controller, { name: 'journeys.index' });
+        Router.get('/trips', controller, { name: 'journeys.index', version: 'v2' });
+
+        expect(Router.url('journeys.index', {}, 'v1')).toBe('/v1/journeys');
+        expect(Router.url('journeys.index', {}, 'v1', 'v2')).toBe('/v2/trips');
+        expect(Router.url('journeys.index', {}, 'v2')).toBe('/v2/trips');
+    });
+
+    it('refuse un paramètre manquant ou vide', () => {
+        Router.get('/journeys/{id}', controller, { name: 'journeys.show' });
+
+        expect(() => Router.url('journeys.show', {}, 'v1')).toThrow('Missing parameter "id" for route: "journeys.show"');
+        expect(() => Router.url('journeys.show', { id: '' }, 'v1')).toThrow('Missing parameter "id" for route: "journeys.show"');
+    });
+
+    it('refuse un nom inconnu, ou connu seulement dans une autre version', () => {
+        Router.get('/journeys', controller, { name: 'journeys.index' });
+
+        expect(() => Router.url('nope', {}, 'v1')).toThrow('Unknown route name "nope"');
+        expect(() => Router.url('journeys.index', {}, 'v1', 'v2')).toThrow('Unknown route name "journeys.index"');
+    });
+});
